@@ -178,6 +178,7 @@ const ACT={
   cerAll:()=>{UI.cer=nationalAwards().length;render()},
   lb:a=>{const [d,k]=a.split(':');UI.lb={...(UI.lb&&typeof UI.lb==='object'?UI.lb:{}),[d]:k};render()},
   hlb:a=>{UI.hlb=a;render()},
+  awv:a=>{UI.awv=a;render()},
   cupv:a=>{UI.cupv=a;render()},
   mf:a=>{const [k,v]=a.split(':');UI.mf[k]=v;UI.mpage=0;render()},
   closeReveal:()=>{UI.reveal=null;render()},

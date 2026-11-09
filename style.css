@@ -1056,3 +1056,24 @@ tr.intl-maybe td:first-child{box-shadow:inset 4px 0 color-mix(in srgb,var(--ambe
   @keyframes dgone{to{visibility:hidden}}
   @keyframes dcome{to{visibility:visible}}
 }
+
+/* the honours room's personal awards: a card a season (one line a player, the team of the season as names), or
+   one line a player */
+.awbox{max-height:360px}
+.awseason{padding:8px 0;border-top:1px solid var(--line)}
+.awseason:first-child{border-top:0;padding-top:2px}
+.awsh{display:flex;gap:8px;align-items:baseline;font-size:13px;margin-bottom:4px}
+.awrow{display:grid;grid-template-columns:7em 1fr;gap:8px;align-items:baseline;padding:2px 0;font-size:13px}
+.awname{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.awname.muted{font-weight:400}
+.awname small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.awtags,.awxi{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.awtag{font-size:12px;padding:0 7px;border-radius:10px;line-height:20px;background:color-mix(in srgb,var(--amber) 22%,transparent);color:var(--ink)}
+.awtag small{font-size:11px;color:var(--muted)}
+.awtag.mvp{background:var(--amber);color:#2a1d00;font-weight:700}
+.awtag.mvp small{color:#5a4400}
+.awtag.xi{background:var(--pitch-soft)}
+.awxi span{font-size:12px;padding:0 7px;border-radius:10px;line-height:20px;background:var(--pitch-soft)}
+.awp{padding:6px 0;border-top:1px solid var(--line)}
+.awp:first-child{border-top:0}
+.awwhen{flex-basis:100%;font-size:11px}

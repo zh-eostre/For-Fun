@@ -22,7 +22,7 @@ const dest=S.teams.find(t=>t.id!==S.my&&t.div===my().div);S.jobOffers=[{club:des
 const b={dataset:{},textContent:'',isConnected:true};ACT.takeJob(String(dest.id),b);ACT.takeJob(String(dest.id),b);
 ok(S.my===dest.id&&!Object.keys(S.club).length,'at the new club the all-time records start empty');
 UI.tab='honours';ACT.hlb('goals');const h=els.app.innerHTML;
-ok(h.includes('最佳球员：旧将'),'the old club\\'s award is still in the honours room');
+ok(h.includes('class="awname">旧将</span><span class="awtags"><span class="awtag mvp">最佳球员'),'the old club\\'s award is still in the honours room');
 ok(!clubCareer().some(c=>!dest.players.some(p=>p.id===c.id)),'the all-time boards only hold players of the new club');
 // sold mid-season and bought back: the goals before the sale are counted once, not twice
 {newGame(TEAMS.findIndex(t=>t.div===2),teamNames());S.club={};const p=my().players.find(x=>x.pos==='FW');

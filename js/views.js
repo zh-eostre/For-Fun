@@ -1189,6 +1189,35 @@ function vOneClub(){
   return `<section class="panel"><h2>一人一城</h2>${now.length||gone.length?`${now.map(p=>`<div class="hrow"><span class="hr-n">${oneClub(p,my())?'★':loyal(p,my())?'🛡':'·'}</span><span class="hr-club"><b>${p.name}</b><small>${POS[p.pos]}，${oneClub(p,my())?'现役':loyal(p,my())?`忠诚，能力 ${p.ovr}/${ONE_CLUB_OVR}`:`再 ${ONE_CLUB-seasonsAt(p)} 季`}</small></span><span class="hr-count"><b>${seasonsAt(p)}</b> 季</span></div>`).join('')}${gone.map(l=>`<div class="hrow"><span class="hr-n">🏟</span><span class="hr-club"><b>${l.name}</b><small>${POS[l.pos]}，第 ${l.season} 季退役</small></span><span class="hr-count"><b>${l.seasons}</b> 季</span></div>`).join('')}`
     :`<p class="muted" style="margin:0">青训出身、一直留在队里满 ${ONE_CLUB} 季的球员是「忠诚」球员；能力达到 ${ONE_CLUB_OVR}，就是「一人一城」。</p>`}</section>`;
 }
+// our players' season awards and places in the team of the season (won: [{r: the season's record, d: division,
+// k: award key or 'xi', w: the winner}]). by season (default): a card a season, one line a player with his awards
+// as tags, the team of the season as one line of names. by player: one line each, what he won and how often
+function vPersonalAwards(won){
+  const aw=won.filter(x=>x.k!=='xi'),xi=won.filter(x=>x.k==='xi');
+  const head=`<h2>个人奖项${won.length?` <span class="muted" style="font-weight:400;font-size:13px">${aw.length} 个奖项 · 最佳阵容 ${xi.length} 人次</span>`:''}</h2>`;
+  if(!won.length)return `<section class="panel">${head}<p class="muted" style="margin:0">还没有球员拿过个人奖项。</p></section>`;
+  const v=UI.awv==='player'?'player':'season';
+  const sw=`<div class="seg sm lb-switch">${[['season','按赛季'],['player','按球员']].map(([k,l])=>`<button data-act="awv" data-arg="${k}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>`;
+  const here=w=>my().players.some(p=>p.name===w.name&&p.pos===w.pos);
+  const tag=x=>`<span class="awtag ${x.k}">${AWARDS[x.k]}${x.k==='boot'||x.k==='ast'?` <small>${x.w.stat.replace(/ 次助攻$/,' 助')}</small>`:''}</span>`;
+  let body;
+  if(v==='season'){
+    const seasons=[...new Set(won.map(x=>x.r.season))].sort((a,b)=>b-a);
+    body=seasons.map(sn=>{const A=aw.filter(x=>x.r.season===sn),X=xi.filter(x=>x.r.season===sn),d=(A[0]||X[0]).d;
+      const who=[...new Set(A.map(x=>x.w.name))];
+      return `<div class="awseason"><div class="awsh"><b>第 ${sn} 季</b><span class="muted">${DIVS[d]}</span></div>
+      ${who.map(n=>`<div class="awrow"><span class="awname">${n}</span><span class="awtags">${A.filter(x=>x.w.name===n).map(tag).join('')}</span></div>`).join('')}
+      ${X.length?`<div class="awrow"><span class="awname muted">最佳阵容</span><span class="awxi">${X.map(x=>`<span>${x.w.name}</span>`).join('')}</span></div>`:''}</div>`}).join('');
+  }else{
+    const people=[...new Map(won.map(x=>[x.w.name+'|'+x.w.pos,x.w])).values()].map(w=>{
+      const mine=won.filter(x=>x.w.name===w.name&&x.w.pos===w.pos),n={};mine.forEach(x=>n[x.k]=(n[x.k]||0)+1);
+      return {w,mine,n,score:mine.filter(x=>x.k!=='xi').length*10+(n.xi||0)}}).sort((a,b)=>b.score-a.score);
+    body=people.map(({w,mine,n})=>`<div class="awrow awp"><span class="awname">${w.name}<small>${POS[w.pos]} · ${here(w)?'现役':'已离队'}</small></span>
+      <span class="awtags">${[...Object.keys(AWARDS),'xi'].filter(k=>n[k]).map(k=>`<span class="awtag ${k}">${AWARDS[k]||'最佳阵容'}${n[k]>1?` <small>×${n[k]}</small>`:''}</span>`).join('')}
+      <small class="muted awwhen">第 ${[...new Set(mine.map(x=>x.r.season))].sort((a,b)=>a-b).join('、')} 季</small></span></div>`).join('');
+  }
+  return `<section class="panel">${head}${sw}<div class="scrollbox awbox">${body}</div></section>`;
+}
 function vHonours(){
   const H=S.history,R=S.records;
   const count=(f)=>H.filter(f).length;
@@ -1207,7 +1236,7 @@ function vHonours(){
       .concat((r.xi||[]).flatMap((l,d)=>l.filter(w=>w.tid===(r.my??S.my)).map(w=>({r,d,k:'xi',w})))));
     const nat=R.filter(r=>r.nat&&r.nat.length).slice().reverse();
     const natPanel=nat.length?`<section class="panel"><h2>全国年度大奖</h2><div class="scrollbox">${nat.map(r=>`<div class="natrow"><b>第 ${r.season} 季</b>${r.nat.map(w=>`<span class="${w.tid===(r.my??S.my)?'me':''}"><small>${w.l}</small>${w.name}<em>${w.team}</em></span>`).join('')}</div>`).join('')}</div></section>`:'';
-    return natPanel+`<section class="panel"><h2>个人奖项${won.length?` <span class="muted" style="font-weight:400;font-size:13px">${won.length} 项</span>`:''}</h2>${won.length?'<div class="scrollbox">'+won.reverse().map(x=>`<div class="res" style="grid-template-columns:1fr auto"><span style="text-align:left">第 ${x.r.season} 季${DIVS[x.d]}${AWARDS[x.k]||'最佳阵容'}：${x.w.name}</span><span class="muted">${x.w.stat}</span></div>`).join('')+'</div>':'<p class="muted" style="margin:0">还没有球员拿过个人奖项。</p>'}</section>`})()}
+    return natPanel+vPersonalAwards(won)})()}
   ${vClubBoards()}
   ${vOneClub()}
   <section class="panel"><h2>传奇退役${S.legends.length?` <span class="muted" style="font-weight:400;font-size:13px">${S.legends.length} 人</span>`:''}</h2>${S.legends.length?'<div class="scrollbox">'+[...S.legends].reverse().map(l=>`<div class="res" style="grid-template-columns:1fr auto"><span style="text-align:left">${l.name}${l.oneClub?' <span class="tag2 oneclub">一人一城</span>':''} <span class="muted">${POS[l.pos]}，第 ${l.season} 季${l.club&&l.club!==my().name?`于${l.club}`:''}退役${l.seasons?`，效力 ${l.seasons} 季`:''}${l.titles&&l.titles.length||l.ups?`<br>${[l.titles&&l.titles.length?`🏆 ${trophyCount(l.titles)}`:'',l.ups?`⬆ 升级${l.ups>1?` ×${l.ups}`:''}`:''].filter(Boolean).join(' · ')}`:''}</span></span><span class="muted">${l.peak?`巅峰 <b class="num">${l.peak}</b> · `:''}${l.apps} 场 ${l.goals} 球</span></div>`).join('')+'</div>':`<p class="muted" style="margin:0">效力 ${LEGEND_SEASONS} 季、出场 ${LEGEND_APPS} 场以上，或效力 ${LEGEND_HONOUR_SEASONS} 季、出场 ${LEGEND_HONOUR_APPS} 场以上并帮球队夺得甲级、杯赛冠军或升级的球员，退役后载入史册。</p>`}</section>
