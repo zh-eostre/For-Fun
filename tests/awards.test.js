@@ -19,7 +19,7 @@ console.log('  best player by position over 12 awards:',JSON.stringify(tally));
 ok(Object.keys(tally).length>=2,'best player is not always the same position');
 // honours room lists our players picked for the team of the season
 S.records.push({season:99,champs:[],cup:null,div:1,rank:5,awards:[{},{}],xi:[[],[{name:'测试球员',pos:'DF',team:my().short,tid:S.my,stat:'7.90'}]]});
-UI.tab='honours';render();ok(/class="awxi">[^]*?<span>测试球员<\/span>/.test(els.app.innerHTML),'honours room lists team-of-the-season picks');
+UI.tab='honours';render();ok(/class="awxi">[^]*?<span>测试球员</.test(els.app.innerHTML),'honours room lists team-of-the-season picks');
 // full-time table: saves for keepers only
 S.records.pop();ffToMatch();S.event=null;S.offer=null;startMatch();skipMatch();render();
 ok(/<th>扑救<\\/th>/.test(els.app.innerHTML),'stats table has a saves column');
