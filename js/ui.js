@@ -33,8 +33,9 @@ function vPrep(){
   const crowd=Object.entries(w.mix).sort((a,b)=>b[1]-a[1]).slice(0,3);
   return head(`<div class="stats"><span>第 ${G.night}/${NIGHTS} 晚</span><span>${repText()}</span><b>${yuan(G.money)}</b></div>`)+`<main class="prep">
   <section class="tonight"><h2>${w.day}，${w.title}</h2><p>${w.note}${G.lent?' 隔壁老板借了你一点本钱。':''}</p>
-    <ul class="crowd">${crowd.map(([t,k])=>`<li>${guest(t,0,1)}<span><b>${GUESTS[t].name}</b> 约 ${Math.round(k/total*100)}%<small>爱点${GUESTS[t].likes.map(d=>DISHES[d].name).join('、')}</small></span></li>`).join('')}</ul></section>
-  ${G.night===1?`<section class="how"><h2>怎么玩</h2><ol><li>点菜开火，熟了点锅盛起来，放太久会焦。</li><li>客人要辣，就先撒辣椒；没要就别撒。</li><li>点客人上菜。越快，小费越多。</li></ol></section>`:''}
+    <ul class="crowd">${crowd.map(([t,k])=>`<li>${guest(t,0,1)}<span><b>${GUESTS[t].name}</b> 约 ${Math.round(k/total*100)}%<small>爱点${GUESTS[t].likes.map(d=>DISHES[d].name).join('、')}</small></span></li>`).join('')}</ul>
+    <p class="goal"><span>今晚目标</span><b>${goalText()}</b>${GOALS[G.goal.k].clean?`<span>至少招待 ${CLEAN_MIN} 位</span>`:''}<span>奖金 ${yuan(G.goal.pay)}</span></p></section>
+  ${G.night===1?`<section class="how"><h2>怎么玩</h2><ol><li>点菜开火，熟了点锅盛起来，放太久会焦。</li><li>客人要辣，就先撒辣椒；没要就别撒。</li><li>点客人上菜。越快，小费越多。</li><li>连续上对 ${RUSH.need} 单进入热潮：煮得更快，小费翻倍。</li></ol></section>`:''}
   <section class="menu"><div class="row"><h2>今晚的菜单</h2><span>${m.length}/${menuMax()} 种，共 ${n} 份，预计 ${expected()} 位客人</span></div>
     <p class="soft">料当天买当天用，剩下的隔夜就坏。</p>
     ${Object.entries(DISHES).map(([d,x])=>{const k=G.plan[d]||0;
@@ -46,12 +47,12 @@ function vPrep(){
   </main><div class="open"><span>备料 <b>${yuan(cost)}</b>，剩 ${yuan(G.money-cost)}</span><button class="go" data-act="open" ${m.length?'':'disabled'}>开摊</button></div><div id="tip" role="status"></div>`;
 }
 function vResult(){
-  const l=G.last,end=G.phase==='end',lines=[['营业额',yuan(l.got)],['其中小费',yuan(l.tips)],['备料',yuan(-l.cost)]];
+  const l=G.last,end=G.phase==='end',lines=[['营业额',yuan(l.got)],['其中小费',yuan(l.tips)],['备料',yuan(-l.cost)]],g=l.goal;if(g)lines.push([`目标：${g.text}`,g.ok?`+${yuan(g.pay)}`:'没达成']);
   const advice=l.lost>=3?'走了不少客人。先煮快见底的那一单，或者加个炉头。':l.wrong>=3?'辣度常常弄错，上菜前看一眼客人头上有没有辣椒。':l.burnt>=3?'焦了好几份，别一次开太多火。':l.early?'料提早卖光了，下次可以多备一点。':l.left.reduce((s,[,n])=>s+n,0)>=6?'剩料有点多，下次少备一些。':'这一晚很顺。';
   return head(`<div class="stats"><span>${end?'七晚结束':`第 ${l.night}/${NIGHTS} 晚`}</span><span>${repText()}</span><b>${yuan(G.money)}</b></div>`)+`<main class="result"><section class="receipt">
   ${end?`<p class="rank">${rank(G.total)}</p><p class="center">七个晚上一共赚了 <b>${yuan(G.total)}</b></p><h2>最后一晚</h2>`:`<h2>${WEEK[l.night-1].day}收摊</h2>`}
   <dl>${lines.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}<div class="sum"><dt>净赚</dt><dd>${yuan(l.profit)}</dd></div></dl>
-  <p>招待了 ${l.served} 位客人，${l.lost?`气走 ${l.lost} 位`:'没有气走任何人'}。口碑 ${l.rep>=0?'+':'−'}${Math.abs(l.rep)}。</p>
+  <p>招待了 ${l.served} 位客人，${l.lost?`气走 ${l.lost} 位`:'没有气走任何人'}。${l.best>1?`最高连击 ${l.best}${l.rushes?`，进了 ${l.rushes} 次热潮`:''}。`:''}口碑 ${l.rep>=0?'+':'−'}${Math.abs(l.rep)}。</p>
   ${l.left.length?`<p>剩料倒掉了：${l.left.map(([d,n])=>`${DISHES[d].name} ${n} 份`).join('、')}。</p>`:''}<p class="advice">${advice}</p>
   <button class="go" data-act="${end?'again':'next'}">${end?'再摆一周':'准备下一晚'}</button></section></main>`;
 }
@@ -62,6 +63,7 @@ const kbd=a=>`<kbd data-bind="${a}">${esc(SET.binds[a])}</kbd>`;
 function renderNight(){
   document.body.className='night';paused=false;
   app.innerHTML=lanterns()+`<div class="hud"><div class="clock"><span id="clock"></span><i><b id="time"></b></i></div><span id="rep"></span><b id="got"></b>${soundBtn()}<button id="pause" data-act="pause">暂停</button></div>
+  <div class="streak"><p id="goal"></p><div id="combo"><b></b><i class="pips">${'<i></i>'.repeat(RUSH.need)}</i></div></div>
   <div class="stall"><div class="awning" aria-hidden="true"></div>
     <div class="street">${N.q.map((_,i)=>`<button class="seat" data-act="serve" data-arg="${i}"><span class="in"></span><span class="wait"><i></i></span></button>`).join('')}</div>
     <div class="counter"><div class="pans">${N.pans.map((_,i)=>`<button class="pan" data-act="take" data-arg="${i}"><span class="in"></span></button>`).join('')}</div>
@@ -77,6 +79,12 @@ function paint(){
   const left=Math.max(0,NIGHT_SEC-N.t);
   $('#clock').textContent=left?`${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`:'最后几位';
   $('#time').style.transform=`scaleX(${left/NIGHT_SEC})`;$('#rep').textContent=repText();$('#got').textContent=yuan(N.got);
+  const s=goalState(),x=GOALS[G.goal.k],hot=N.rush>0;
+  put($('#goal'),`${s.now}${s.done}${x.clean?Math.min(N.served,CLEAN_MIN):''}`,`<span>目标</span> ${goalText()} <b>${x.clean?s.lost?'没做到':s.done?'保持住':`${N.served}/${CLEAN_MIN} 位`:s.done?'完成':`${s.now}/${G.goal.n}`}</b>`);
+  $('#goal').className=s.lost?'lost':s.done?'done':'';
+  $('#combo b').textContent=hot?`热潮 ${Math.ceil(N.rush)} 秒`:N.combo>1?`连击 ${N.combo}`:'';
+  $$('.pips i').forEach((el,i)=>el.classList.toggle('on',hot?i<N.rush/RUSH.sec*RUSH.need:i<N.charge));
+  $('.stall').classList.toggle('hot',hot);$('.streak').classList.toggle('hot',hot);
   $$('.seat').forEach((el,i)=>{
     const c=N.q[i],f=c?c.wait/c.max:0,mood=f>.5?0:f>.25?1:2;
     put(el.querySelector('.in'),c?`${c.id}${c.d}${c.chili}${mood}`:'',c?`<span class="want">${food(c.d)}${c.chili?CHILI:''}</span>${guest(c.type,mood,c.id)}${kbd('seat'+i)}`:'');
@@ -100,6 +108,7 @@ const hint=()=>N.pans.some(p=>panState(p)==='ready')?'熟了，点锅盛起来':
 function flush(){
   for(const e of N.events.splice(0)){
     sfx(e.kind);if(!e.text)continue;
+    if(e.kind==='rush'){announce(e.text);continue}  // the strip above the stall shows it
     if(e.seat==null){tip(e.text);continue}
     const el=$$('.seat')[e.seat];if(!el)continue;
     const p=document.createElement('span');p.className='pop '+e.kind;p.textContent=e.text;el.after(p);

@@ -25,7 +25,8 @@ const SFX={
   chili:()=>[0,.08,.16].forEach(t=>hiss(7000,t,.06,.3)),
   trash:()=>{note([260,110],0,.18,.12,'triangle');hiss(900,0,.15,.15)},
   arrive:()=>{note(660,0,.12,.06,'triangle');note(880,.1,.16,.06,'triangle')},
-  good:()=>{note(988,0,.09,.1,'square');note(1319,.08,.35,.08,'square')},
+  good:()=>{const up=2**(Math.min(N?N.combo:1,9)/12);note(932*up,0,.09,.1,'square');note(1245*up,.08,.35,.08,'square')},  // higher with every one in a row
+  rush:()=>{[523,659,784,1047,1319].forEach((f,i)=>note(f,.1+i*.06,.3,.1,'triangle'));hiss(3000,.1,.8,.12)},
   bad:()=>{note([233,196],0,.18,.09,'sawtooth');note([196,147],.18,.3,.09,'sawtooth')},
   burnt:()=>{hiss(1200,0,.6,.25);note([180,90],0,.4,.12,'sawtooth')},
   buy:()=>[784,988,1319].forEach((f,i)=>note(f,i*.07,.2,.09,'triangle')),
