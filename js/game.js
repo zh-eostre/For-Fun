@@ -37,7 +37,7 @@ const UPGRADES={
 const LEVEL={max:5,price:.15,cook:.08,cost:[15,40,80,150]};
 // bought for one night at a time; the price goes up a little every night
 const BOOSTS={
-  helper:{name:'请帮手',note:'帮你看着锅，熟了也不会焦',cost:25},
+  helper:{name:'请人看火',note:'熟了也不会焦',cost:25},
   snack:{name:'送小菜',note:'客人多等 25%',cost:35},
   music:{name:'暖场音乐',note:'连续上对 3 单就进热潮',cost:30},
   fine:{name:'上等食材',note:'每份多卖 20%',cost:60}
@@ -56,45 +56,63 @@ const GOALS={
   nolost:{text:()=>'不气走一位客人',clean:true,now:()=>N.lost},
   exact:{text:()=>'辣度全部弄对',clean:true,now:()=>N.wrong}
 };
-const rushNeed=()=>G.boost.music?3:RUSH.need;
+const rushNeed=()=>S().boost.music?3:RUSH.need;
 const RANKS=[[5000,'夜市传奇'],[3000,'人气名摊'],[1600,'街坊最爱'],[600,'小有名气'],[-1e9,'新手摊主']];
 
+const STALLS=[{name:'一号摊',cost:0},{name:'二号摊',cost:1200}];
+// name and face; hand (1-5) is how quick they are, care (1-5) how seldom they get the spice wrong
+const PEOPLE=[['阿明','student'],['小玉','blogger'],['陈伯','elder'],['阿杰','office'],['阿珠','blogger'],['小凯','student'],['福叔','elder'],['大伟','tourist'],['阿泰','office'],['小满','tourist']];
+const CREW={stall:2,all:4,top:5};
+
+let cur=0;  // the stall the rules below are working on
+const S=()=>G.stalls[cur]||G.stalls[0];
 let rng=Math.random,G=null,N=null,patience=1;  // G: the week (saved); N: the night being played (not saved); patience: from the settings
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const newGame=best=>({week:1,best:best||null,lv:{},boost:{},goal:{k:'rush',n:1,pay:40},v:1,phase:'prep',night:1,money:80,rep:30,total:0,own:Object.keys(DISHES).filter(d=>!DISHES[d].unlock),
-  up:Object.fromEntries(Object.keys(UPGRADES).map(k=>[k,0])),plan:{cha:4,chuan:6,fen:4},last:null});
+const newStall=()=>({rep:30,boost:{},up:Object.fromEntries(Object.keys(UPGRADES).map(k=>[k,0])),plan:{cha:4,chuan:6,fen:4}});
+// at: the stall you run yourself tonight, -1 for none
+const newGame=best=>({week:1,best:best||null,lv:{},stalls:[newStall()],at:0,staff:[],jobs:[],goal:{k:'rush',n:1,pay:40},v:1,phase:'prep',night:1,money:80,total:0,own:Object.keys(DISHES).filter(d=>!DISHES[d].unlock),last:null});
 function save(){try{localStorage.setItem(KEY,JSON.stringify(G));return true}catch(e){return false}}
 function load(){try{
   const g=JSON.parse(localStorage.getItem(KEY));if(!(g&&g.v===1&&g.night>=1&&g.night<=NIGHTS))return null;
   if(!g.goal)g.goal={k:'nolost',n:0,pay:40};
   // from before the stall could go on after a week
   if(!g.week)Object.assign(g,{week:1,lv:{},boost:{},best:g.phase==='end'?{total:g.total,week:1}:null});
+  // from before there were staff and a second stall
+  if(!g.stalls){
+    g.stalls=[{rep:g.rep,boost:g.boost,up:g.up,plan:g.plan}];for(const k of ['rep','boost','up','plan'])delete g[k];
+    Object.assign(g,{at:0,staff:[],jobs:[]});newJobs(g);
+    if(g.last)g.last={night:g.last.night,record:g.last.record,profit:g.last.profit,reports:[{...g.last,i:0,wages:0}]};
+  }
   return g;
 }catch(e){return null}}
 
 /* ---------- before opening ---------- */
 const tonight=()=>WEEK[G.night-1];
-const menuMax=()=>3+G.up.board,pansMax=()=>2+G.up.stove;
-const menu=()=>Object.keys(DISHES).filter(d=>G.plan[d]>0);
+const menuMax=()=>3+S().up.board,pansMax=()=>2+S().up.stove;
+const menu=()=>Object.keys(DISHES).filter(d=>S().plan[d]>0);
 const dayNo=()=>(G.week-1)*NIGHTS+G.night;
 const levelOf=d=>G.lv[d]||1;
 const priceAt=(d,l)=>Math.round(DISHES[d].price*(1+LEVEL.price*(l-1))),cookAt=(d,l)=>DISHES[d].cook*(1-LEVEL.cook*(l-1));
-const priceOf=d=>Math.round(priceAt(d,levelOf(d))*(G.boost.fine?1.2:1)),cookOf=d=>cookAt(d,levelOf(d));
+const priceOf=d=>Math.round(priceAt(d,levelOf(d))*(S().boost.fine?1.2:1)),cookOf=d=>cookAt(d,levelOf(d));
 const levelCost=d=>{const m=LEVEL.cost[levelOf(d)-1];return m&&Math.round(DISHES[d].price*m/10)*10};  // undefined: at the top
 const boostCost=k=>Math.round(BOOSTS[k].cost*(1+.06*(dayNo()-1))/5)*5;
-const extraCost=()=>Object.keys(BOOSTS).reduce((s,k)=>s+(G.boost[k]?boostCost(k):0),0);
-const nightCost=()=>planCost()+extraCost();
+const extraCost=()=>Object.keys(BOOSTS).reduce((s,k)=>s+(S().boost[k]?boostCost(k):0),0);
+// f for every stall in turn
+const per=f=>G.stalls.map((_,i)=>{const c=cur;cur=i;try{return f(i)}finally{cur=c}});
+const crewAt=i=>G.staff.filter(p=>p.at===i),manned=i=>i===G.at||crewAt(i).length>0;
+const opening=()=>per(i=>manned(i)&&menu().length>0);
+const nightCost=()=>per(i=>manned(i)?planCost()+extraCost():0).reduce((a,b)=>a+b,0);
 // every week draws a bigger, less patient crowd, up to a point
 const weekCrowd=()=>Math.min(.6,.15*(G.week-1)),weekWait=()=>Math.max(.65,1-.07*(G.week-1));
-const planCost=()=>menu().reduce((s,d)=>s+G.plan[d]*DISHES[d].cost,0);
-const gap=()=>6.6/((1+.11*(G.night-1)+.12*G.up.sign+weekCrowd()+(G.rep-50)/160)*(tonight().busy||1));  // seconds between guests
+const planCost=()=>menu().reduce((s,d)=>s+S().plan[d]*DISHES[d].cost,0);
+const gap=()=>6.6/((1+.11*(G.night-1)+.12*S().up.sign+weekCrowd()+(S().rep-50)/160)*(tonight().busy||1));  // seconds between guests
 const expected=()=>Math.round(NIGHT_SEC/gap());
 function setPlan(d,n){
   if(!G.own.includes(d))return '还没学会这道菜';
-  n=clamp(n,0,40);const had=G.plan[d]||0;
+  n=clamp(n,0,40);const had=S().plan[d]||0;
   if(n>0&&!had&&menu().length>=menuMax())return `菜单只写得下 ${menuMax()} 种，先撤掉一种`;
-  if(n>had&&nightCost()+(n-had)*DISHES[d].cost>G.money)return '钱不够备这么多料';
-  G.plan[d]=n;return '';
+  if(n>had&&manned(cur)&&nightCost()+(n-had)*DISHES[d].cost>G.money)return '钱不够备这么多料';
+  S().plan[d]=n;return '';
 }
 function newGoal(){
   const own=G.own,k=weighted(Object.fromEntries(Object.keys(GOALS).filter(k=>k!==G.goal.k).map(k=>[k,1]))),x=GOALS[k];
@@ -109,32 +127,75 @@ function goalState(){
 }
 // money spent on a recipe or an upgrade can leave the shopping list too expensive: trim it from the biggest pile
 function trimPlan(){
-  if(nightCost()>G.money)G.boost={};
-  while(planCost()>G.money){const d=menu().sort((a,b)=>G.plan[b]*DISHES[b].cost-G.plan[a]*DISHES[a].cost)[0];G.plan[d]--}
+  if(nightCost()>G.money)per(()=>{S().boost={}});
+  while(nightCost()>G.money){const x=per(i=>manned(i)?menu().map(d=>({s:S(),d,c:S().plan[d]*DISHES[d].cost})):[]).flat().sort((a,b)=>b.c-a.c)[0];x.s.plan[x.d]--}
+}
+const likes=d=>Object.entries(tonight().mix).reduce((s,[t,w])=>s+w*(GUESTS[t].likes.includes(d)?3:1),0);
+// a sensible shopping list for tonight's crowd, no more than the staff can get through on their own
+function autoPlan(){
+  const mine=cur===G.at,goal=mine?G.goal.d:null,room=mine?Infinity:crewAt(cur).reduce((s,p)=>s+NIGHT_SEC/(3.4*paceOf(p)),0);
+  const pick=[...G.own].sort((a,b)=>(b===goal)-(a===goal)||likes(b)*priceOf(b)-likes(a)*priceOf(a)).slice(0,menuMax()),sum=pick.reduce((s,d)=>s+likes(d),0);
+  S().plan={};for(const d of pick){let n=Math.min(40,Math.ceil(Math.min(expected()*1.1,room)*likes(d)/sum));while(n>0&&setPlan(d,n))n--}
+}
+
+/* ---------- staff ---------- */
+const paceOf=p=>2.5-.28*p.hand,slipOf=p=>.2-.038*p.care;  // seconds for one move; chance of getting the spice wrong
+const wageOf=p=>20+18*(p.hand+p.care),feeOf=p=>wageOf(p)*2,growAt=p=>2+p.hand+p.care;  // growAt: nights of work to the next point
+function newJobs(g){
+  const free=PEOPLE.filter(([n])=>!g.staff.some(p=>p.name===n)).map(x=>[rng(),x]).sort((a,b)=>a[0]-b[0]).slice(0,2),stat=()=>1+Math.floor(rng()*3);
+  g.jobs=free.map(([,[name,face]])=>({name,face,hand:stat(),care:stat(),xp:0,at:-1,job:'cook'}));
+}
+function hire(name){
+  const p=G.jobs.find(p=>p.name===name);if(!p)return '这个人已经走了';
+  if(G.staff.length>=CREW.all)return `最多请 ${CREW.all} 个人`;
+  if(G.money<feeOf(p))return '钱不够';
+  G.money-=feeOf(p);G.jobs=G.jobs.filter(x=>x!==p);G.staff.push(p);trimPlan();
+  if(crewAt(cur).length<CREW.stall)assign(name,cur);
+  return '';
+}
+function fire(name){G.staff=G.staff.filter(p=>p.name!==name)}
+function assign(name,i){
+  const p=G.staff.find(p=>p.name===name);if(p.at===i)return '';
+  if(i>=0&&crewAt(i).length>=CREW.stall)return `一个摊最多站 ${CREW.stall} 个员工`;
+  p.at=i;if(i!==G.at)handOver(i);
+  trimPlan();return '';
+}
+// a stall left to the staff: they do their own shopping for tonight
+function handOver(at){per(i=>{if(i===at&&crewAt(i).length)autoPlan()})}
+function attend(i){const was=G.at;G.at=i;if(was!==i)handOver(was);trimPlan()}
+function buyStall(){
+  const x=STALLS[G.stalls.length];if(!x||G.money<x.cost)return false;
+  G.money-=x.cost;G.stalls.push(newStall());trimPlan();return true;
 }
 function learn(d){const c=DISHES[d].unlock;if(G.own.includes(d)||G.money<c)return false;G.money-=c;G.own.push(d);trimPlan();return true}
-const upCost=k=>UPGRADES[k].cost[G.up[k]];  // undefined: nothing left to buy
-function upgrade(k){const c=upCost(k);if(c==null||G.money<c)return false;G.money-=c;G.up[k]++;trimPlan();return true}
+const upCost=k=>UPGRADES[k].cost[S().up[k]];  // undefined: nothing left to buy
+function upgrade(k){const c=upCost(k);if(c==null||G.money<c)return false;G.money-=c;S().up[k]++;trimPlan();return true}
 
 function levelUp(d){const c=levelCost(d);if(!G.own.includes(d)||c==null||G.money<c)return false;G.money-=c;G.lv[d]=levelOf(d)+1;trimPlan();return true}
 function toggleBoost(k){
-  if(G.boost[k]){delete G.boost[k];return ''}
-  if(nightCost()+boostCost(k)>G.money)return '钱不够，可以先少备点料';
-  G.boost[k]=1;return '';
+  if(S().boost[k]){delete S().boost[k];return ''}
+  if(manned(cur)&&nightCost()+boostCost(k)>G.money)return '钱不够，可以先少备点料';
+  S().boost[k]=1;return '';
 }
 
 /* ---------- the night ---------- */
-function openStall(){
-  if(G.phase!=='prep'||!menu().length||nightCost()>G.money)return false;
-  const cost=nightCost();
-  N={t:0,cost,extra:extraCost(),stock:Object.fromEntries(menu().map(d=>[d,G.plan[d]])),pans:Array(pansMax()).fill(null),hand:null,q:Array(SEATS).fill(null),
-    next:1.5,id:1,got:0,tips:0,rep0:G.rep,served:0,lost:0,wrong:0,burnt:0,combo:0,best:0,charge:0,rush:0,rushes:0,sold:{},events:[]};
+function openNight(){
+  if(G.phase!=='prep'||nightCost()>G.money||!opening().some(Boolean))return false;
+  if(G.at<0){endNight([]);return true}
+  cur=G.at;return openStall();
+}
+function openStall(auto){
+  if(G.phase!=='prep'||!menu().length||!auto&&nightCost()>G.money)return false;
+  const crew=crewAt(cur).map(p=>({p,job:auto?'all':p.job,hand:null,wait:1}));
+  N={t:0,auto,crew,wages:crew.reduce((s,w)=>s+wageOf(w.p),0),cost:planCost()+extraCost(),extra:extraCost(),stock:Object.fromEntries(menu().map(d=>[d,S().plan[d]])),pans:Array(pansMax()).fill(null),hand:null,q:Array(SEATS).fill(null),
+    next:1.5,id:1,got:0,tips:0,rep0:S().rep,served:0,lost:0,wrong:0,burnt:0,combo:0,best:0,charge:0,rush:0,rushes:0,sold:{},events:[]};
   return true;
 }
 const say=(kind,text,seat)=>N.events.push({kind,text,seat});  // ui.js empties this list
-const keepOf=d=>DISHES[d].keep+G.up.warmer*4;
+const keepOf=d=>DISHES[d].keep+S().up.warmer*4;
 const panState=p=>!p?'empty':p.t<cookOf(p.d)?'cooking':p.t<cookOf(p.d)+keepOf(p.d)?'ready':'burnt';
-const inWork=d=>N.pans.filter(p=>p&&p.d===d&&panState(p)!=='burnt').length+(N.hand&&N.hand.d===d?1:0);
+const held=d=>[N,...N.crew].filter(w=>w.hand&&w.hand.d===d).length;
+const inWork=d=>N.pans.filter(p=>p&&p.d===d&&panState(p)!=='burnt').length+held(d);
 const canMake=d=>N.stock[d]+inWork(d)>0;
 function weighted(o){let r=rng()*Object.values(o).reduce((a,b)=>a+b,0);for(const k in o){r-=o[k];if(r<0)return k}return Object.keys(o)[0]}
 // an order for something that isn't already spoken for by the others waiting
@@ -147,7 +208,7 @@ function order(type,skip){
 function arrive(){
   const seat=N.q.indexOf(null);if(seat<0)return;  // a full stall: they walk on by
   const type=weighted(tonight().mix),o=order(type);if(!o)return;
-  const max=GUESTS[type].wait*(1+.15*G.up.stool)*(G.boost.snack?1.25:1)*weekWait()*patience;
+  const max=GUESTS[type].wait*(1+.15*S().up.stool)*(S().boost.snack?1.25:1)*weekWait()*patience;
   N.q[seat]={id:N.id++,type,...o,wait:max,max};say('arrive','');
 }
 const soldOut=()=>Object.keys(N.stock).every(d=>!canMake(d));
@@ -157,39 +218,54 @@ function cook(d){
   N.stock[d]--;N.pans[i]={d,t:0};return '';
 }
 // tap a pan: pick up what's ready, scrape out what's burnt
-function take(i){
+function take(i,who=N){
   const p=N.pans[i],s=panState(p);
   if(s==='empty')return '';
   if(s==='cooking')return '还没熟';
   if(s==='burnt'){N.pans[i]=null;return ''}
-  if(N.hand)return '手上已经端着一份了';
-  N.hand={d:p.d,chili:false};N.pans[i]=null;return '';
+  if(who.hand)return '手上已经端着一份了';
+  who.hand={d:p.d,chili:false};N.pans[i]=null;return '';
 }
-function chili(){
-  if(!N.hand)return '先从锅里盛一份';
-  if(DISHES[N.hand.d].plain)return '奶茶就别加辣椒了吧';
-  N.hand.chili=!N.hand.chili;return '';
+function chili(who=N){
+  if(!who.hand)return '先从锅里盛一份';
+  if(DISHES[who.hand.d].plain)return '奶茶就别加辣椒了吧';
+  who.hand.chili=!who.hand.chili;return '';
 }
 function trash(){N.hand=null}
 const slip=()=>{N.combo=0;N.charge=0};  // a mistake ends the streak (a rush under way goes on)
-const rep=n=>{G.rep=clamp(G.rep+n,0,100)};
-function serve(i){
-  const c=N.q[i],h=N.hand;if(!c)return '';
+const rep=n=>{S().rep=clamp(S().rep+n,0,100)};
+function serve(i,who=N){
+  const c=N.q[i],h=who.hand;if(!c)return '';
   if(!h)return '手上还没有菜';
   if(h.d!==c.d)return `${GUESTS[c.type].name}要的是${DISHES[c.d].name}`;
   const g=GUESTS[c.type],price=priceOf(c.d),right=h.chili===c.chili;
   const tip=right?Math.round(price*g.tip*c.wait/c.max*(N.rush>0?RUSH.tips:1)):0,pay=right?price+tip:Math.round(price/2);
-  N.got+=pay;N.tips+=tip;N.served++;N.sold[c.d]=(N.sold[c.d]||0)+1;N.q[i]=null;N.hand=null;
+  N.got+=pay;N.tips+=tip;N.served++;N.sold[c.d]=(N.sold[c.d]||0)+1;N.q[i]=null;who.hand=null;
   if(right){
     N.combo++;N.best=Math.max(N.best,N.combo);rep(g.word);say('good',`+${pay}`,i);
     if(!N.rush&&++N.charge>=rushNeed()){N.charge=0;N.rush=RUSH.sec;N.rushes++;say('rush','热潮！煮得更快，小费翻倍')}
-  }else{slip();N.wrong++;rep(-g.word);say('bad',`${c.chili?'不够辣':'太辣了'} +${pay}`,i)}
+  }else{if(who===N)slip();N.wrong++;rep(-g.word);say('bad',`${c.chili?'不够辣':'太辣了'} +${pay}`,i)}
   return '';
+}
+// one move for a member of the crew, by the same rules as the player; false when there's nothing to do
+function work(w){
+  const q=N.q.map((c,i)=>c&&{...c,i}).filter(Boolean).sort((a,b)=>a.wait-b.wait),wants=d=>q.filter(c=>c.d===d).length;
+  if(w.job!=='cook'){
+    const c=w.hand&&q.find(c=>c.d===w.hand.d),i=N.pans.findIndex(p=>panState(p)==='ready'&&wants(p.d)>held(p.d));
+    if(c){const hot=!DISHES[c.d].plain&&c.chili!==w.slip;if(w.hand.chili!==hot)chili(w);else serve(c.i,w);return true}
+    if(i>=0){if(w.hand)w.hand=null;else{take(i,w);w.slip=rng()<slipOf(w.p)}return true}
+  }
+  if(w.job!=='serve'){
+    const burnt=N.pans.findIndex(p=>panState(p)==='burnt'),c=q.find(c=>N.stock[c.d]>0&&inWork(c.d)<wants(c.d));
+    if(burnt>=0){take(burnt,w);return true}
+    if(c&&N.pans.includes(null)){cook(c.d);return true}
+  }
+  return false;
 }
 function tick(dt){
   if(!N||N.done)return;
   N.t+=dt;const fast=N.rush>0?RUSH.speed:1;N.rush=Math.max(0,N.rush-dt);
-  N.pans.forEach(p=>{if(!p)return;const was=panState(p);p.t+=was==='cooking'?dt*fast:G.boost.helper&&was==='ready'?0:dt;if(was==='cooking'&&panState(p)==='ready')say('ready','');if(was!=='burnt'&&panState(p)==='burnt'){N.burnt++;say('burnt',`${DISHES[p.d].name}焦了`);}});
+  N.pans.forEach(p=>{if(!p)return;const was=panState(p);p.t+=was==='cooking'?dt*fast:S().boost.helper&&was==='ready'?0:dt;if(was==='cooking'&&panState(p)==='ready')say('ready','');if(was!=='burnt'&&panState(p)==='burnt'){N.burnt++;say('burnt',`${DISHES[p.d].name}焦了`);}});
   N.q.forEach((c,i)=>{
     if(!c)return;
     if(!canMake(c.d)){  // the last one burnt or was thrown out: they pick something else, or leave without a grudge
@@ -198,23 +274,41 @@ function tick(dt){
     c.wait-=dt;
     if(c.wait<=0){N.q[i]=null;N.lost++;slip();rep(-3*GUESTS[c.type].word);say('bad','不等了！',i)}
   });
+  for(const w of N.crew)if((w.wait-=dt)<=0&&work(w))w.wait=paceOf(w.p)*(.8+rng()*.4);
   if(N.t<NIGHT_SEC){N.next-=dt;if(N.next<=0){arrive();N.next+=gap()*(.6+rng()*.8)}}
   if((N.t>=NIGHT_SEC||soldOut())&&N.q.every(c=>!c))closeStall();
 }
 function closeStall(){
   N.done=true;
-  const goal={text:goalText(),ok:goalState().done,pay:G.goal.pay},profit=N.got-N.cost+(goal.ok?goal.pay:0),left=Object.entries(N.stock).filter(([,n])=>n>0);
+  // the goal is yours: a stall left to the staff has none
+  const goal=N.auto?null:{text:goalText(),ok:goalState().done,pay:G.goal.pay},profit=N.got-N.cost-N.wages+(goal&&goal.ok?goal.pay:0),left=Object.entries(N.stock).filter(([,n])=>n>0);
   G.money+=profit;G.total+=profit;
-  G.last={goal,best:N.best,rushes:N.rushes,night:G.night,got:N.got,tips:N.tips,cost:N.cost-N.extra,extra:N.extra,profit,served:N.served,lost:N.lost,wrong:N.wrong,burnt:N.burnt,rep:G.rep-N.rep0,left,early:N.t<NIGHT_SEC};
+  N.report={i:cur,auto:!!N.auto,goal,best:N.best,rushes:N.rushes,got:N.got,tips:N.tips,cost:N.cost-N.extra,extra:N.extra,wages:N.wages,crew:N.crew.map(w=>w.p.name),profit,served:N.served,lost:N.lost,wrong:N.wrong,burnt:N.burnt,rep:S().rep-N.rep0,left,early:N.t<NIGHT_SEC};
+  if(!N.auto)endNight([N.report]);
+}
+// a stall you're not at: the staff play the whole night at once
+function autoNight(i){
+  const c=cur,n=N;cur=i;openStall(true);
+  while(!N.done)tick(.1);
+  const r=N.report;cur=c;N=n;return r;
+}
+function endNight(reports){
+  const open=opening();open.forEach((on,i)=>{if(on&&i!==G.at)reports.push(autoNight(i))});
+  const grew=[];
+  for(const p of G.staff)if(open[p.at]&&++p.xp>=growAt(p)){
+    const up=['hand','care'].filter(k=>p[k]<CREW.top);if(!up.length)continue;
+    const k=up[Math.floor(rng()*up.length)];p[k]++;p.xp=0;grew.push([p.name,k]);
+  }
+  G.last={night:G.night,reports,grew,profit:reports.reduce((s,r)=>s+r.profit,0)};
   G.phase=G.night>=NIGHTS?'end':'result';
   if(G.phase==='end'){G.last.record=!!G.best&&G.total>G.best.total;if(!G.best||G.last.record)G.best={total:G.total,week:G.week}}
 }
 // on to the next day, or the next week with everything kept; someone with nearly nothing left is lent enough to open
 function nextDay(){
   if(G.phase==='end'){G.week++;G.night=0;G.total=0}else if(G.phase!=='result')return;
-  G.night++;G.phase='prep';G.boost={};G.lent=G.money<40;if(G.lent)G.money=40;
-  trimPlan();newGoal();N=null;
+  G.night++;G.phase='prep';per(()=>{S().boost={}});G.lent=G.money<40;if(G.lent)G.money=40;
+  trimPlan();newGoal();newJobs(G);per(i=>{if(i!==G.at&&manned(i))autoPlan()});N=null;
 }
 // walk away from a night under way: it never happened, and starts over next time
-function leaveNight(){if(N&&!N.done)G.rep=N.rep0;N=null}
-const rank=t=>RANKS.find(([m])=>t>=m*(1+1.2*(G.week-1)/G.week))[1];  // the bar rises with the weeks, as takings do
+function leaveNight(){if(N&&!N.done)S().rep=N.rep0;N=null}
+const rank=t=>RANKS.find(([m])=>t>=m*(1+1.2*(G.week-1)/G.week)*(1+.6*(G.stalls.length-1)))[1];  // the bar rises with the weeks and the stalls, as takings do
