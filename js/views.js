@@ -70,14 +70,15 @@ function mainView(){
   return vHeader()+`<div class="wrap"><nav class="tabs">${tabs.map(([k,l])=>`<button data-act="tab" data-arg="${k}" ${cur[0]===k?'aria-current="page"':''}>${l}</button>`).join('')}</nav>${cur[2]()}</div>${vGuide()}`;
 }
 function vStart(){
-  const saved=load();
+  const saved=load(),bad=!saved&&stored(KEY);
   if(!UI.draft)UI.draft=teamNames();
   return `<div class="wrap"><div class="start-hero"><h1 class="disp">绿茵经理</h1>
   <p>挑一支球队，带它打完一个又一个赛季。</p></div>
+  ${bad?'<div class="panel"><b class="warn">有一份存档读不了</b><p style="margin:6px 0 0;font-size:14px">可能是文件损坏，或来自更新版本的游戏。先下载留底，换新版本再读取试试。</p></div>':''}
   ${saved?`<div class="panel"><b>有一份存档：</b>${saved.teams[saved.my].name}（${DIVS[saved.teams[saved.my].div]}），第 ${saved.season} 赛季第 ${Math.min(saved.round+1,saved.fixtures[saved.teams[saved.my].div].length)} 轮${saved.live?'（比赛进行中）':''}。
   <div class="go" style="justify-content:flex-start"><button class="btn primary" data-act="continue">继续存档</button></div></div>
   <h2>或者重新开始</h2><p class="muted" style="margin-top:-6px;font-size:14px">选新球队会覆盖旧存档。</p>`:`<h2>选择你的球队</h2><p class="muted" style="margin-top:-6px;font-size:14px">你是一位没有履历的新教练，只有丙级球队愿意给你机会。</p>`}
-  <p style="margin:-4px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-act="reroll">换一批队名</button>${canPickDir()?'<button class="btn small" data-act="listSaves">从存档文件夹读取</button>':''}<button class="btn small" data-act="importSave">从文件读取存档</button></p>
+  <p style="margin:-4px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-act="reroll">换一批队名</button>${canPickDir()?'<button class="btn small" data-act="listSaves">从存档文件夹读取</button>':''}<button class="btn small" data-act="importSave">从文件读取存档</button>${stored(BAD_KEY)?'<button class="btn small" data-act="badSave">下载读不了的旧存档</button>':''}</p>
   ${UI.saveFiles?vSaveList():''}
   ${(()=>{
     // a new manager with no record only gets offers from the bottom division; the higher ones are shown for orientation
@@ -104,7 +105,8 @@ function vHeader(){
   <button class="btn small rules-btn theme-btn" data-act="theme" aria-label="主题：${THEMES[themeNow()][0]}" title="主题：${THEMES[themeNow()][0]}（点击切换）">${THEMES[themeNow()][1]}</button>
   <button class="btn small rules-btn" data-act="rules" aria-label="规则说明">规则</button>
   <div class="cash"><div class="club-meta">俱乐部资金</div><div class="num" style="color:${S.budget<0?'var(--red)':'inherit'}">${money(S.budget)}</div></div>
-  </div></header>`;
+  </div></header>${saveFailed?`<div class="wrap"><div class="panel" style="margin:12px 0 0"><b class="warn">自动保存失败，现在关掉会丢进度。</b>
+  <div class="go" style="justify-content:flex-start"><button class="btn small primary" data-act="exportSave">导出存档</button></div></div></div>`:''}`;
 }
 // the next ten days, what happened over the last days skipped, and how fresh the starting XI is
 // the whole season in one list: friendlies, every league round, our cup ties, the windows and the last day.

@@ -1,5 +1,9 @@
 /* ---------- saves ---------- */
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+let saveFailed=false;  // the last autosave didn't go through: the club header says so until one does
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S));saveFailed=false}
+  catch(e){if(!saveFailed)announce('自动保存失败，请导出存档');saveFailed=true}
+}
 // older saves are upgraded one step at a time: MIGRATE[n] turns a v(n) save into v(n+1)
 const MIGRATE={
   1:d=>d.teams.forEach(t=>t.players.forEach(p=>{p.yc=0;p.ban=0})),
@@ -102,11 +106,19 @@ function sanitize(x){
 }
 function upgrade(d){
   if(!d||!Array.isArray(d.teams)||typeof d.my!=='number'||!(d.v>=1&&d.v<=SAVE_V))return null;
+  if(!d.teams[d.my])return null;
   sanitize(d);
-  while(d.v<SAVE_V){MIGRATE[d.v](d);d.v++}
+  const prev=S;
+  try{while(d.v<SAVE_V){MIGRATE[d.v](d);d.v++}}catch(e){S=prev;throw e}  // some steps set S while they work
   return d;
 }
-function load(){try{const t=localStorage.getItem(KEY);if(t)return upgrade(JSON.parse(t))}catch(e){}return null}
+const stored=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+function load(){
+  const t=stored(KEY);if(!t)return null;
+  let d=null;try{d=upgrade(JSON.parse(t))}catch(e){}
+  if(!d&&stored(BAD_KEY)!==t)try{localStorage.setItem(BAD_KEY,t)}catch(e){}
+  return d;
+}
 
 /* ---------- players & league ---------- */
 // CN_SUR is ordered by frequency, so the curve makes 王, 李 and 陈 turn up far more often than 葛

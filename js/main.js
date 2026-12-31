@@ -41,7 +41,7 @@ function toast(t){
   if(el.showPopover){try{el.hidePopover()}catch(e){}el.showPopover()}
   clearTimeout(toast.t);toast.t=setTimeout(()=>{if(el.hidePopover)try{el.hidePopover()}catch(e){}el.hidden=true},2400);
 }
-function arm(b,label){if(b.dataset.armed)return true;b.dataset.armed='1';const o=b.textContent;b.textContent=label;setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent=o}},2500);return false}
+function arm(b,label){if(b.dataset.armed)return true;b.dataset.armed='1';const o=b.innerHTML;b.textContent=label;setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.innerHTML=o}},2500);return false}
 function enterGame(){
   M=null;UI={tab:'home',view:'main',mf:{...MF0}};indexNames();
   if(S.live){startMatch();toast('上次的比赛没打完，从开球重新进行')}else render();
@@ -69,9 +69,9 @@ async function saveDir(pickNew){
 }
 // the club's save file, overwritten by each export; snap: a copy named for the round, kept alongside
 const saveName=snap=>snap?`绿茵经理-${my().short}-第${S.season}季第${Math.min(S.round+1,rounds())}轮.json`:`绿茵经理-${my().short}.json`;
-function downloadSave(){
-  const url=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));
-  const a=document.createElement('a');a.href=url;a.download=saveName(true);  // a download can't replace a file, so it's named for the round
+function downloadSave(text=JSON.stringify(S),name=saveName(true)){  // a download can't replace a file, so it's named for the round
+  const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=name;
   document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
   toast('存档文件已下载');
@@ -81,7 +81,8 @@ async function exportSave(pickNew,snap){
   try{
     const dir=await saveDir(pickNew),name=saveName(snap),fh=await dir.getFileHandle(name,{create:true}),w=await fh.createWritable();
     await w.write(JSON.stringify(S));await w.close();
-    toast(`${snap?'已另存':'已保存（覆盖旧档）'}到「${dir.name}」：${name}`);  // toast uses textContent, so names are safe hereUI.saveFiles=null;render();
+    toast(`${snap?'已另存':'已保存（覆盖旧档）'}到「${dir.name}」：${name}`);  // toast uses textContent, so names are safe here
+    UI.saveFiles=null;render();
   }catch(e){if(e.name!=='AbortError')toast('没能写进文件夹，请重新选择存档文件夹')}
 }
 function loadSaveText(t){
@@ -147,7 +148,8 @@ function applyTheme(){
 }
 const ACT={
   cheat:(a,b)=>useCheat(a,b),
-  start:a=>{if(TEAMS[+a]&&TEAMS[+a].div===DIVS.length-1)newGame(+a,UI.draft,UI.diff)},
+  start:(a,b)=>{if(!TEAMS[+a]||TEAMS[+a].div!==DIVS.length-1||stored(KEY)&&!arm(b,'再点一次确认（会覆盖旧存档）'))return;newGame(+a,UI.draft,UI.diff)},
+  badSave:()=>{const t=stored(BAD_KEY);if(t)downloadSave(t,'绿茵经理-读不了的存档.json')},
   diff:a=>{if(DIFF[a]){UI.diff=a;render()}},  // new managers start in the bottom division
   reroll:()=>{UI.draft=teamNames();render()},
   continue:()=>{S=load();if(S)enterGame()},
@@ -155,8 +157,8 @@ const ACT={
   exportSnap:()=>exportSave(false,true),
   pickDir:()=>exportSave(true),
   listSaves:()=>listSaves(),
-  loadDir:(a,b)=>{if((S||load())&&!arm(b,'再点一次读取（会覆盖当前进度）'))return;loadFromDir(a)},
-  importSave:(a,b)=>{if((S||load())&&!arm(b,'再点一次确认（会覆盖当前进度）'))return;importSave()},
+  loadDir:(a,b)=>{if((S||stored(KEY))&&!arm(b,'再点一次读取（会覆盖当前进度）'))return;loadFromDir(a)},
+  importSave:(a,b)=>{if((S||stored(KEY))&&!arm(b,'再点一次确认（会覆盖当前进度）'))return;importSave()},
   tab:a=>{UI.tab=a;UI.selSlot=null;UI.pages=[];UI.modal=null;render();window.scrollTo(0,0)},
   team:a=>{(UI.pages=UI.pages||[]).push({type:'team',id:+a});render();window.scrollTo(0,0)},
   player:a=>{UI.modal={type:'player',id:+a};render()},
