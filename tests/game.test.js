@@ -1,0 +1,62 @@
+// Plays whole weeks with bots and checks the rules. Usage: node tests/game.test.js
+const fs=require('fs'),vm=require('vm'),path=require('path');
+const store={},ctx={console,Math,JSON,Object,localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=v}};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/game.js'),'utf8')+`
+let failed=0;const ok=(c,m)=>{if(!c)failed++;console.log((c?'PASS ':'FAIL ')+m)};
+const seeded=s=>()=>(s=(s*16807)%2147483647)/2147483647;
+const run=(s,step=.1)=>{for(let i=0;i<s/step;i++)tick(step)};
+
+/* rules */
+rng=seeded(5);G=newGame();
+G.plan={cha:0,chuan:5,fen:0};openStall();N.next=1e9;
+cook('chuan');ok(take(0)==='还没熟'&&N.stock.chuan===4,'cooking uses one portion and cannot be picked up raw');
+run(5.2);take(0);ok(N.hand&&N.hand.d==='chuan','ready food is picked up');
+N.q[0]={id:1,type:'student',d:'chuan',chili:true,wait:30,max:30};chili();serve(0);
+ok(N.got===13+3&&G.rep===31&&!N.hand,'the right order pays the price and a tip, and spreads the word');
+cook('chuan');run(5.2);take(0);N.q[0]={id:2,type:'student',d:'chuan',chili:true,wait:30,max:30};const g0=N.got;serve(0);
+ok(N.got-g0===7&&N.wrong===1&&G.rep===30,'the wrong spice pays half and costs reputation');
+cook('chuan');run(5.2);take(0);N.q[0]={id:3,type:'student',d:'fen',chili:false,wait:30,max:30};ok(/要的是炒粉/.test(serve(0))&&N.hand,'the wrong dish is refused and stays in hand');
+trash();N.q[0]=null;cook('chuan');run(12.5);ok(panState(N.pans[0])==='burnt'&&N.burnt===1,'food left too long burns');take(0);ok(!N.pans[0],'a burnt pan is scraped out');
+N.q[1]={id:4,type:'office',d:'chuan',chili:false,wait:.5,max:20};run(1);ok(!N.q[1]&&N.lost===1&&G.rep===27,'a guest kept too long leaves angry');
+N.q[1]={id:5,type:'office',d:'chuan',chili:false,wait:20,max:20};cook('chuan');run(13);ok(N.done&&N.lost===1&&G.phase==='result','the last portion burnt: the guest leaves without a grudge and the stall closes');
+G.money=3;nextDay();ok(G.money===40&&G.lent&&planCost()<=G.money,'nearly broke: lent enough to open again');
+G=newGame();ok(setPlan('wan',2)!==''&&setPlan('fen',40)!==''&&planCost()<=G.money,'no unknown dishes, no overspending');
+G.money=500;learn('tofu');ok(setPlan('tofu',3)!=='','a fourth dish needs the longer board');upgrade('board');ok(setPlan('tofu',3)===''&&!upgrade('board'),'and fits with it; the board is bought once');
+G.money=95;G.plan={chuan:20};upgrade('stove');ok(planCost()<=G.money&&G.money===5,'buying an upgrade trims the shopping list to what is left');
+save();const copy=JSON.stringify(G);ok(JSON.stringify(load())===copy,'a save loads back the same');
+localStorage.setItem(KEY,'{broken');ok(load()===null,'a broken save is ignored');
+
+/* bots: one action every 'pace' seconds; careful = seasons properly */
+function week(seed,pace,careful){
+  rng=seeded(seed);G=newGame();const nights=[];
+  while(true){
+    for(const [k,min] of [['tofu',0],['oyster',0],['wan',0]])if(!G.own.includes(k)&&G.money>=DISHES[k].unlock+70)learn(k);
+    for(const k of ['stove','board','sign','stool','warmer'])if(upCost(k)&&G.money>=upCost(k)+90)upgrade(k);
+    const likes=d=>Object.entries(tonight().mix).reduce((s,[t,w])=>s+w*(GUESTS[t].likes.includes(d)?3:1),0),
+      pick=[...G.own].sort((a,b)=>likes(b)*DISHES[b].price-likes(a)*DISHES[a].price).slice(0,menuMax()),sum=pick.reduce((s,d)=>s+likes(d),0);
+    G.plan={};for(const d of pick){let n=Math.ceil(expected()*1.1*likes(d)/sum);while(n>0&&setPlan(d,n))n--}
+    if(!openStall())throw new Error('cannot open: '+JSON.stringify(G));
+    let wait=0,guard=0;
+    while(!N.done&&guard++<5000){
+      tick(.1);wait-=.1;if(wait>0||N.done)continue;
+      const q=N.q.map((c,i)=>c&&{...c,i}).filter(Boolean).sort((a,b)=>a.wait-b.wait);let did=true;
+      const burnt=N.pans.findIndex(p=>panState(p)==='burnt'),ready=N.pans.findIndex(p=>panState(p)==='ready'&&q.some(c=>c.d===p.d));
+      const want=q.find(c=>c.d&&inWork(c.d)<q.filter(x=>x.d===c.d).length&&N.stock[c.d]>0);
+      if(N.hand){const c=q.find(c=>c.d===N.hand.d);if(!c)trash();else if(careful&&c.chili!==N.hand.chili)chili();else serve(c.i)}
+      else if(burnt>=0)take(burnt);else if(ready>=0)take(ready);else if(want&&N.pans.includes(null))cook(want.d);else did=false;
+      if(did)wait=pace;
+      if([G.money,G.rep,N.got].some(x=>!isFinite(x)))throw new Error('NaN');
+    }
+    if(!N.done)throw new Error('the night never ends');
+    nights.push(G.last);if(G.phase==='end')break;nextDay();
+  }
+  return {total:G.total,nights,rep:G.rep};
+}
+const avg=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length),bot=(pace,c)=>{const w=Array.from({length:40},(_,i)=>week(i*97+11,pace,c)),t=w.map(x=>x.total);
+  console.log('  pace '+pace+(c?'':' careless')+': total '+Math.min(...t)+' / '+avg(t)+' / '+Math.max(...t)+', nights '+w[0].nights.map((_,n)=>avg(w.map(x=>x.nights[n].profit))).join(' ')+', lost '+w[0].nights.map((_,n)=>avg(w.map(x=>x.nights[n].lost))).join(' ')+', rep '+avg(w.map(x=>x.rep))+', '+rank(avg(t)));return avg(t)};
+const fast=bot(.5,true),normal=bot(1,true),slow=bot(2,true),sloppy=bot(1,false);
+ok(fast>normal&&normal>slow&&normal>sloppy,'being quick and careful pays');
+ok(slow>0,'a slow player still makes a profit');
+if(failed)throw new Error(failed+' failed');
+`,ctx);
