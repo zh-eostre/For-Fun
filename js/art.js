@@ -32,3 +32,12 @@ function guest(type,mood,id){
   const mouth=['M41 58q9 9 18 0','M43 62h14','M42 65q8-8 16 0'][mood];
   return svg('0 0 100 100',`<path d="M12 100q2-27 38-27t38 27z" fill="${SHIRT[type]}"/><rect x="42" y="64" width="16" height="15" fill="${skin}"/><path d="M27 42q0-19 23-19t23 19q0 29-23 29T27 42z" fill="${mood===2?'#e58f70':skin}"/><g fill="${hair}">${top}</g><g fill="#2a1a14">${eyes}<path d="${mouth}" fill="none" stroke="#2a1a14" stroke-width="3" stroke-linecap="round"/></g>${extra}`,'who');
 }
+// the town at night, under the pins (their places are in game.js, PLACES.at, as % of this picture)
+const TOWN_MAP=(()=>{
+  const block=([x,y,w,h],i)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx=".6" fill="${['#24464c','#2a4d50','#213f49'][i%3]}"/>${Array.from({length:Math.floor(w/2.4)*Math.floor(h/2.6)},(_,k)=>{const c=Math.floor(w/2.4);return (k*7+i*5)%4?'':`<rect x="${(x+1+k%c*2.4).toFixed(1)}" y="${(y+1+Math.floor(k/c)*2.6).toFixed(1)}" width="1.1" height="1.2" fill="#ffd27a" opacity=".75"/>`}).join('')}`;
+  const roads='M18 43L48 30 80 41M25 15L48 30 62 10.500 80 41M18 43L25 15M18 43L8 62M80 41L74 62M62 10.500L60 0M25 15L18 0';
+  return svg('0 0 100 62',`<rect width="100" height="62" fill="#17323a"/><path d="M89 0q-5 16 4 27t-3 35h10V0z" fill="#205b78"/><path d="M95 8q-2 8 1 15M97 32q-1 9-3 14" stroke="#4d8fae" stroke-width=".6" fill="none"/>
+  <path d="${roads}" stroke="#0f262d" stroke-width="5" fill="none" stroke-linejoin="round"/><path d="${roads}" stroke="#48656a" stroke-width="3.400" fill="none" stroke-linejoin="round"/>
+  ${[[3,4,10,9],[3,18,9,10],[3,32,8,8],[31,2,14,7],[27,25,7,6],[68,2,5,11],[75,1,6,13],[50,2,5,8],[57,25,8,6],[35,46,12,11],[52,41,11,8],[56,53,12,7],[14,52,14,8],[80,18,5,8]].map(block).join('')}
+  <path d="M38 41l2-3h7l2 3z" fill="#e8502f"/><rect x="40" y="41" width="7" height="3.500" fill="#b8562f"/>${[[22,41],[28,38.500],[34,36],[41,33],[54,32],[61,34.500],[68,37],[74,39]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r=".8" fill="#ffb347"/>`).join('')}`,'town');
+})();
