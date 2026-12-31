@@ -1,13 +1,13 @@
 /* sound effects, made on the spot with the Web Audio API. the on/off choice is kept on this device */
 const SOUND_KEY=KEY+'-sound';
-let audio=null,soundOn=true;try{soundOn=localStorage.getItem(SOUND_KEY)!=='off'}catch(e){}
+let audio=null,out=null,soundOn=true;try{soundOn=localStorage.getItem(SOUND_KEY)!=='off'}catch(e){}
 function setSound(on){soundOn=on;try{localStorage.setItem(SOUND_KEY,on?'on':'off')}catch(e){}}
 // one note: pitch (or [from, to]), start and length in seconds, volume, wave shape
 function note(f,at,len,vol=.12,type='sine'){
   const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at,[a,b]=[].concat(f,f);
   o.type=type;o.frequency.setValueAtTime(a,t);o.frequency.exponentialRampToValueAtTime(b,t+len);
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0005,t+len);
-  o.connect(g).connect(audio.destination);o.start(t);o.stop(t+len+.02);
+  o.connect(g).connect(out);o.start(t);o.stop(t+len+.02);
 }
 // filtered noise around a pitch: sizzling, shaking
 function hiss(f,at,len,vol){
@@ -15,7 +15,7 @@ function hiss(f,at,len,vol){
   for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
   const s=audio.createBufferSource(),q=audio.createBiquadFilter(),g=audio.createGain();
   s.buffer=buf;q.type='bandpass';q.frequency.value=f;q.Q.value=.7;g.gain.value=vol;
-  s.connect(q).connect(g).connect(audio.destination);s.start(audio.currentTime+at);
+  s.connect(q).connect(g).connect(out);s.start(audio.currentTime+at);
 }
 const SFX={
   tap:()=>note(520,0,.06,.06,'triangle'),
@@ -35,5 +35,9 @@ const SFX={
 };
 function sfx(k){
   const C=window.AudioContext||window.webkitAudioContext;if(!soundOn||!SFX[k]||!C)return;
-  try{if(!audio)audio=new C();if(audio.state==='suspended')audio.resume();SFX[k]()}catch(e){}  // no sound is never a reason to stop the game
+  try{
+    if(!audio){audio=new C();out=audio.createGain();out.connect(audio.destination)}
+    out.gain.value=SET.vol/50;  // 50 is the level the sounds were made for
+    if(audio.state==='suspended')audio.resume();SFX[k]();
+  }catch(e){}  // no sound is never a reason to stop the game
 }

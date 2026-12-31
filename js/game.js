@@ -35,7 +35,7 @@ const UPGRADES={
 };
 const RANKS=[[3000,'夜市传奇'],[2000,'人气名摊'],[1200,'街坊最爱'],[500,'小有名气'],[-1e9,'新手摊主']];
 
-let rng=Math.random,G=null,N=null;  // G: the week (saved); N: the night being played (not saved)
+let rng=Math.random,G=null,N=null,patience=1;  // G: the week (saved); N: the night being played (not saved); patience: from the settings
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const newGame=()=>({v:1,phase:'prep',night:1,money:80,rep:30,total:0,own:Object.keys(DISHES).filter(d=>!DISHES[d].unlock),
   up:Object.fromEntries(Object.keys(UPGRADES).map(k=>[k,0])),plan:{cha:4,chuan:6,fen:4},last:null});
@@ -86,7 +86,7 @@ function order(type,skip){
 function arrive(){
   const seat=N.q.indexOf(null);if(seat<0)return;  // a full stall: they walk on by
   const type=weighted(tonight().mix),o=order(type);if(!o)return;
-  const max=GUESTS[type].wait*(1+.15*G.up.stool);
+  const max=GUESTS[type].wait*(1+.15*G.up.stool)*patience;
   N.q[seat]={id:N.id++,type,...o,wait:max,max};say('arrive','');
 }
 const soldOut=()=>Object.keys(N.stock).every(d=>!canMake(d));
@@ -150,4 +150,6 @@ function nextDay(){
   G.night++;G.phase='prep';G.lent=G.money<40;if(G.lent)G.money=40;
   trimPlan();N=null;
 }
+// walk away from a night under way: it never happened, and starts over next time
+function leaveNight(){if(N&&!N.done)G.rep=N.rep0;N=null}
 const rank=t=>RANKS.find(([m])=>t>=m)[1];

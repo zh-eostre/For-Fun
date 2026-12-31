@@ -12,6 +12,8 @@ const FOOD={
 const food=d=>svg('0 0 48 48',FOOD[d],'food');
 const CHILI=svg('0 0 24 24','<path d="M15 6q5 1 4 6-2 8-15 9 8-4 7-10 0-4 4-5z" fill="#e5392b"/><path d="M15 6q0-3 4-4" stroke="#4f9a52" stroke-width="2.500" fill="none" stroke-linecap="round"/>','chili');
 const speaker=on=>svg('0 0 24 24',`<path d="M3 9h4l6-5v16l-6-5H3z" fill="currentColor"/><path d="${on?'M16 8q4 4 0 8M18.500 5q7 7 0 14':'M16 9l6 6M22 9l-6 6'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`);
+const GEAR=svg('0 0 24 24',`<circle cx="12" cy="12" r="5.500" fill="none" stroke="currentColor" stroke-width="4"/>${[0,45,90,135,180,225,270,315].map(a=>`<path d="M12 1.500v4" stroke="currentColor" stroke-width="4" transform="rotate(${a} 12 12)"/>`).join('')}`);
+const HOME=svg('0 0 24 24','<path d="M12 3L2 12h3v9h5v-6h4v6h5v-9h3z" fill="currentColor"/>');
 // a guest from the waist up; mood 0 happy, 1 fidgety, 2 fed up
 const SHIRT={student:'#4d8fd1',office:'#e9edf0',elder:'#9a8f73',tourist:'#f08a4b',blogger:'#d95c94'};
 function guest(type,mood,id){

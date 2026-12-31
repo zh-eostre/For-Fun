@@ -2,23 +2,31 @@
    so a tap is never lost to a redraw */
 const app=document.getElementById('app'),$=s=>app.querySelector(s),$$=s=>[...app.querySelectorAll(s)];
 const yuan=n=>(n<0?'−':'')+'¥'+Math.abs(n);
+let home=true,started=false;  // on the front page; whether there's a week to go back to
 let paused=false,raf=0,lastT=0,unsaved=false;
-const keep=()=>{unsaved=!save()};
+const keep=()=>{started=true;unsaved=!save()};
 const announce=t=>{document.getElementById('sr').textContent=t};
 
 function lanterns(){return `<div class="lanterns" aria-hidden="true">${'<i></i>'.repeat(9)}</div>`}
-function head(right){return `<header><h1>夜市摊主</h1>${right}${soundBtn()}</header>${unsaved?'<p class="alert">进度没能存下来，关掉页面就会丢失。</p>':''}`}
-const soundBtn=()=>`<button class="sound" data-act="sound" aria-label="音效" aria-pressed="${soundOn}" title="音效开关（M）">${speaker(soundOn)}</button>`;
+function head(right){return `<header><h1>夜市摊主</h1>${right}<span class="tools"><button class="icon" data-act="settings" aria-label="设置" title="设置">${GEAR}</button><button class="icon" data-act="home" aria-label="回主页" title="回主页">${HOME}</button></span></header>${unsaved?'<p class="alert">进度没能存下来，关掉页面就会丢失。</p>':''}`}
+const soundBtn=()=>`<button class="icon sound" data-act="sound" aria-label="音效" aria-pressed="${soundOn}" title="音效开关（${esc(SET.binds.mute)}）">${speaker(soundOn)}</button>`;
 const repText=()=>`口碑 ${G.rep}`;
 
 /* ---------- daytime ---------- */
 function render(){
   cancelAnimationFrame(raf);
   const f=document.activeElement&&app.contains(document.activeElement)?document.activeElement.dataset:null,act=f&&f.act,arg=f&&f.arg;
-  document.body.className=G.phase;
-  app.innerHTML=lanterns()+(G.phase==='prep'?vPrep():vResult());
+  document.body.className=home?'home':G.phase;
+  app.innerHTML=lanterns()+(home?vHome():G.phase==='prep'?vPrep():vResult());
   // the page was redrawn: put keyboard focus back on the same button
   if(act){const b=$$('[data-act]').find(b=>b.dataset.act===act&&b.dataset.arg===arg);if(b)b.focus({preventScroll:true})}
+}
+function vHome(){
+  const at=G.phase==='end'?'七晚结束，看结算':G.phase==='result'?`第 ${G.night} 晚已收摊`:`第 ${G.night}/${NIGHTS} 晚`;
+  return `<main class="front"><h1>夜市摊主</h1><p>七个晚上，一个小摊，看你能赚多少。</p>
+  <div class="scene" aria-hidden="true"><div class="awning"></div><div class="folk">${['student','tourist','elder','blogger'].map((t,i)=>guest(t,0,i)).join('')}</div><div class="goods">${Object.keys(DISHES).map(food).join('')}</div></div>
+  <div class="choices">${started?`<button class="go" data-act="play">继续<small>${at}，${yuan(G.money)}</small></button><button class="second" data-act="fresh">重新开始</button>`
+    :'<button class="go" data-act="play">开始摆摊</button>'}<button class="second" data-act="settings">设置</button></div></main>`;
 }
 function vPrep(){
   const w=tonight(),cost=planCost(),m=menu(),n=m.reduce((s,d)=>s+G.plan[d],0),total=Object.values(w.mix).reduce((a,b)=>a+b,0);
@@ -34,8 +42,7 @@ function vPrep(){
         <div class="step"><button data-act="less" data-arg="${d}" aria-label="${x.name}少备 1 份" ${k?'':'disabled'}>−</button><output>${k}</output><button data-act="more" data-arg="${d}" aria-label="${x.name}多备 1 份">+</button></div></div>`
       :`<div class="dish locked">${food(d)}<div class="grow"><b>${x.name}</b><small>成本 ${yuan(x.cost)}，卖 ${yuan(x.price)}，煮 ${x.cook} 秒</small></div><button class="buy" data-act="learn" data-arg="${d}" ${G.money<x.unlock?'disabled':''}>学这道菜 ${yuan(x.unlock)}</button></div>`}).join('')}</section>
   <section class="shop"><h2>升级摊位</h2>${Object.entries(UPGRADES).map(([k,u])=>{const c=upCost(k);
-    return `<div class="up"><div class="grow"><b>${u.name}</b><small>${c==null?'已经升到顶了':u.note(G.up[k])}</small></div>${c==null?'':`<button class="buy" data-act="upgrade" data-arg="${k}" ${G.money<c?'disabled':''}>${yuan(c)}</button>`}</div>`}).join('')}
-    <button class="quiet" data-act="restart">从头再来</button></section>
+    return `<div class="up"><div class="grow"><b>${u.name}</b><small>${c==null?'已经升到顶了':u.note(G.up[k])}</small></div>${c==null?'':`<button class="buy" data-act="upgrade" data-arg="${k}" ${G.money<c?'disabled':''}>${yuan(c)}</button>`}</div>`}).join('')}</section>
   </main><div class="open"><span>备料 <b>${yuan(cost)}</b>，剩 ${yuan(G.money-cost)}</span><button class="go" data-act="open" ${m.length?'':'disabled'}>开摊</button></div><div id="tip" role="status"></div>`;
 }
 function vResult(){
@@ -50,16 +57,17 @@ function vResult(){
 }
 
 /* ---------- night ---------- */
-const KEYS={dish:'123456',pan:'QWERT',seat:'ASDF'};
+const esc=t=>t.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const kbd=a=>`<kbd data-bind="${a}">${esc(SET.binds[a])}</kbd>`;
 function renderNight(){
   document.body.className='night';paused=false;
   app.innerHTML=lanterns()+`<div class="hud"><div class="clock"><span id="clock"></span><i><b id="time"></b></i></div><span id="rep"></span><b id="got"></b>${soundBtn()}<button id="pause" data-act="pause">暂停</button></div>
   <div class="stall"><div class="awning" aria-hidden="true"></div>
     <div class="street">${N.q.map((_,i)=>`<button class="seat" data-act="serve" data-arg="${i}"><span class="in"></span><span class="wait"><i></i></span></button>`).join('')}</div>
     <div class="counter"><div class="pans">${N.pans.map((_,i)=>`<button class="pan" data-act="take" data-arg="${i}"><span class="in"></span></button>`).join('')}</div>
-      <div class="tray"><div id="hand"></div><button data-act="chili" class="shake">${CHILI}<span>撒辣椒 <kbd>X</kbd></span></button><button data-act="trash" class="quiet">倒掉 <kbd>Z</kbd></button></div></div>
-    <div class="dishes" style="--n:${Object.keys(N.stock).length}">${Object.keys(N.stock).map((d,i)=>`<button data-act="cook" data-arg="${d}">${food(d)}<b>${DISHES[d].name}</b><small></small><kbd>${i+1}</kbd></button>`).join('')}</div>
-    <div id="cover" hidden><p>暂停中</p><button class="go" data-act="pause">继续</button></div></div><div id="tip" role="status"></div>`;
+      <div class="tray"><div id="hand"></div><button data-act="chili" class="shake">${CHILI}<span>撒辣椒 ${kbd('chili')}</span></button><button data-act="trash" class="quiet">倒掉 ${kbd('trash')}</button></div></div>
+    <div class="dishes" style="--n:${Object.keys(N.stock).length}">${Object.keys(N.stock).map((d,i)=>`<button data-act="cook" data-arg="${d}">${food(d)}<b>${DISHES[d].name}</b><small></small>${kbd('dish'+i)}</button>`).join('')}</div>
+    <div id="cover" hidden><p>暂停中</p><button class="go" data-act="pause">继续</button><button class="second" data-act="settings">设置</button><button class="second" data-act="leave">回主页</button></div></div><div id="tip" role="status"></div>`;
   lastT=performance.now();raf=requestAnimationFrame(frame);paint();
 }
 // new contents only when they really changed
@@ -71,14 +79,14 @@ function paint(){
   $('#time').style.transform=`scaleX(${left/NIGHT_SEC})`;$('#rep').textContent=repText();$('#got').textContent=yuan(N.got);
   $$('.seat').forEach((el,i)=>{
     const c=N.q[i],f=c?c.wait/c.max:0,mood=f>.5?0:f>.25?1:2;
-    put(el.querySelector('.in'),c?`${c.id}${c.d}${c.chili}${mood}`:'',c?`<span class="want">${food(c.d)}${c.chili?CHILI:''}</span>${guest(c.type,mood,c.id)}<kbd>${KEYS.seat[i]}</kbd>`:'');
+    put(el.querySelector('.in'),c?`${c.id}${c.d}${c.chili}${mood}`:'',c?`<span class="want">${food(c.d)}${c.chili?CHILI:''}</span>${guest(c.type,mood,c.id)}${kbd('seat'+i)}`:'');
     el.className=`seat ${c?`m${mood}`:'none'} ${c&&N.hand&&N.hand.d===c.d?'match':''}`;el.disabled=!c;
     set(el,'aria-label',c?`${GUESTS[c.type].name}，要${DISHES[c.d].name}${DISHES[c.d].plain?'':c.chili?'，加辣':'，不辣'}`:'空位');
     el.querySelector('.wait i').style.transform=`scaleX(${f})`;
   });
   $$('.pan').forEach((el,i)=>{
     const p=N.pans[i],s=panState(p),x=p&&DISHES[p.d];
-    put(el.querySelector('.in'),p?p.d+s:'',p?`${food(p.d)}<em>${{cooking:'',ready:'熟了',burnt:'焦了，铲掉'}[s]}</em><kbd>${KEYS.pan[i]}</kbd>`:'');
+    put(el.querySelector('.in'),p?p.d+s:'',p?`${food(p.d)}<em>${{cooking:'',ready:'熟了',burnt:'焦了，铲掉'}[s]}</em>${kbd('pan'+i)}`:'');
     el.className='pan '+s;el.disabled=!p;
     el.style.setProperty('--p',s==='cooking'?p.t/x.cook:s==='ready'?1-(p.t-x.cook)/keepOf(p.d):0);
     set(el,'aria-label',`炉头 ${i+1}：${p?x.name+{cooking:'，还在煮',ready:'，熟了',burnt:'，焦了'}[s]:'空着'}`);
@@ -109,7 +117,53 @@ function pause(on){
 }
 function tip(t){const el=$('#tip');if(!el||!t)return;el.textContent=t;el.className='show';clearTimeout(tip.t);tip.t=setTimeout(()=>{el.className=''},1800)}
 
+/* ---------- settings ---------- */
+const dlg=document.getElementById('settings');
+let waiting='',bindMsg='';  // the action whose new key we're waiting for
+const BIND_ROWS=[['煮菜','dish',4,'道菜'],['炉头','pan',4,'个炉头'],['上菜','seat',4,'位客人']],BIND_ONE={chili:'撒辣椒',trash:'倒掉',pause:'暂停',mute:'静音'};
+const bindName=a=>BIND_ONE[a]||(r=>`${r[0]}（第 ${+a.slice(-1)+1} ${r[3]}）`)(BIND_ROWS.find(r=>a.startsWith(r[1])));
+const keyBtn=a=>`<button class="key" data-set="bind" data-val="${a}" aria-label="${bindName(a)}，现在是 ${esc(SET.binds[a])}">${waiting===a?'…':esc(SET.binds[a])}</button>`;
+const focusSet=(k,v)=>dlg.querySelector(`[data-set="${k}"]${v==null?'':`[data-val="${v}"]`}`).focus();
+function drawSettings(){
+  const pick=(k,v,on,label)=>`<button data-set="${k}" data-val="${v}" aria-pressed="${on}">${label}</button>`;
+  dlg.innerHTML=`<div class="sheet"><h2 id="set-title">设置</h2>
+  <div class="opt"><b>音效</b><div class="seg">${pick('sound',1,soundOn,'开')}${pick('sound',0,!soundOn,'关')}</div></div>
+  <label class="opt"><b>音量</b><input type="range" min="0" max="100" step="5" value="${SET.vol}" ${soundOn?'':'disabled'}><output>${SET.vol}</output></label>
+  <div class="opt"><b>节奏</b><div class="seg">${Object.entries(MODES).map(([k,m])=>pick('mode',k,SET.mode===k,m[0])).join('')}</div><small>${MODES[SET.mode][2]}从下一位客人开始算。</small></div>
+  <div class="opt"><b>按键提示</b><div class="seg">${pick('keys',1,SET.keys,'显示')}${pick('keys',0,!SET.keys,'隐藏')}</div></div>
+  <div class="binds"><h3>改按键</h3><p role="status">${waiting?`${bindName(waiting)}：请按新的键，Esc 取消`:bindMsg||'点一个键，再按你想用的键。'}</p>
+    ${BIND_ROWS.map(([n,k,c])=>`<div class="opt"><b>${n}</b><div class="seg">${Array.from({length:c},(_,i)=>keyBtn(k+i)).join('')}</div></div>`).join('')}
+    <div class="ones">${Object.entries(BIND_ONE).map(([a,n])=>`<div><span>${n}</span>${keyBtn(a)}</div>`).join('')}</div>
+    <button class="quiet" data-set="reset">恢复默认按键</button></div>
+  <button class="go" data-set="close">好了</button></div>`;
+}
+dlg.addEventListener('click',e=>{
+  if(e.target===dlg){dlg.close();return}  // the backdrop
+  const b=e.target.closest('[data-set]');if(!b)return;const k=b.dataset.set,v=b.dataset.val;
+  if(k==='close'){dlg.close();return}
+  waiting='';bindMsg='';
+  if(k==='bind'){waiting=v;drawSettings();focusSet(k,v);return}
+  if(k==='reset'){setOpt('binds',{...BINDS});bindMsg='已恢复默认按键。';sfx('take');drawSettings();focusSet(k);return}
+  if(k==='sound')setSound(v==='1');else setOpt(k,k==='keys'?v==='1':v);
+  sfx('take');drawSettings();focusSet(k,v);
+});
+dlg.addEventListener('keydown',e=>{
+  if(!waiting||e.key==='Escape')return;  // Escape: see 'cancel'
+  e.preventDefault();if(e.repeat||/^(Shift|Control|Alt|Meta|CapsLock)$/.test(e.key))return;
+  const a=waiting,k=e.metaKey||e.ctrlKey||e.altKey?'':keyOf(e);
+  if(!k){sfx('no');dlg.querySelector('.binds p').textContent='这个键不能用，换一个。';return}
+  const other=bind(a,k);waiting='';bindMsg=`${bindName(a)}改成 ${k}${other?`，${bindName(other)}换成 ${SET.binds[other]}`:''}。`;
+  sfx('take');drawSettings();focusSet('bind',a);
+});
+dlg.addEventListener('cancel',e=>{if(waiting){e.preventDefault();const a=waiting;waiting='';drawSettings();focusSet('bind',a)}});
+dlg.addEventListener('input',e=>{setOpt('vol',+e.target.value);dlg.querySelector('output').textContent=SET.vol});
+dlg.addEventListener('change',()=>sfx('ready'));  // the slider let go: hear how loud that is
+dlg.addEventListener('close',()=>{waiting=bindMsg='';syncSound();$$('kbd[data-bind]').forEach(k=>k.textContent=SET.binds[k.dataset.bind])});
+function syncSound(){const b=$('.sound');if(b)b.outerHTML=soundBtn()}
+
 /* ---------- input ---------- */
+const sure=(b,label)=>{if(b.dataset.sure)return true;b.dataset.sure=1;b.textContent=label;return false};
+const show=h=>{home=h;render();window.scrollTo(0,0)};
 const step=(d,n)=>{const e=setPlan(d,(G.plan[d]||0)+n);keep();sfx(e?'no':'tap');render();tip(e)};
 // ok: the sound when it works (serving has its own, by how it went)
 const live=(f,ok)=>a=>{if(paused||!N||N.done)return;const e=f(a);sfx(e?'no':ok);tip(e);flush();paint()};
@@ -120,20 +174,32 @@ const ACT={
   open:()=>{keep();if(openStall()){sfx('open');renderNight();window.scrollTo(0,0)}},
   next:()=>{nextDay();keep();render();window.scrollTo(0,0)},
   again:()=>{G=newGame();N=null;keep();render();window.scrollTo(0,0)},
-  restart:(a,b)=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='再点一次，清空进度';return}ACT.again()},
+  play:()=>{keep();show(false)},
+  fresh:(a,b)=>{if(sure(b,'再点一次，清空进度')){home=false;ACT.again()}},
+  home:()=>show(true),
+  leave:(a,b)=>{if(sure(b,'再点一次，这一晚会重来')){leaveNight();show(true)}},
+  settings:()=>{drawSettings();dlg.showModal()},
   pause:()=>pause(!paused),
-  sound:()=>{setSound(!soundOn);sfx('take');$('.sound').outerHTML=soundBtn();$('.sound').focus({preventScroll:true})},
+  sound:()=>{setSound(!soundOn);sfx('take');syncSound()},
   cook:live(cook,'cook'),take:live(i=>take(+i),'take'),chili:live(chili,'chili'),trash:live(trash,'trash'),serve:live(i=>serve(+i))
 };
 app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled)ACT[b.dataset.act](b.dataset.arg,b)});
 document.addEventListener('keydown',e=>{
-  if(!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.toUpperCase()==='M'){ACT.sound();return}
-  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||document.body.className!=='night'||N.done)return;
-  const k=e.key.toUpperCase();if(k==='P'||k==='ESCAPE'){pause(!paused);return}
-  const at=s=>s.indexOf(k),d=k.length===1?at(KEYS.dish):-1,p=k.length===1?at(KEYS.pan):-1,s=k.length===1?at(KEYS.seat):-1;
-  if(d>=0&&Object.keys(N.stock)[d])ACT.cook(Object.keys(N.stock)[d]);else if(p>=0&&N.pans[p])ACT.take(p);
-  else if(s>=0)ACT.serve(s);else if(k==='X')ACT.chili();else if(k==='Z'&&N.hand)ACT.trash();
+  if(dlg.open)return;
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+  const night=document.body.className==='night'&&!N.done;
+  if(night&&e.key==='Escape'){pause(!paused);return}
+  const k=keyOf(e),a=k&&Object.keys(SET.binds).find(a=>SET.binds[a]===k);if(!a)return;
+  if(a==='mute'){ACT.sound();return}
+  if(!night)return;
+  e.preventDefault();
+  if(a==='pause'){pause(!paused);return}
+  const i=+a.slice(-1),dish=Object.keys(N.stock)[i];
+  if(a==='chili')ACT.chili();else if(a==='trash'){if(N.hand)ACT.trash()}
+  else if(a.startsWith('dish')){if(dish)ACT.cook(dish)}
+  else if(a.startsWith('pan')){if(N.pans[i])ACT.take(i)}
+  else ACT.serve(i);
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true)});
 
-G=load()||newGame();render();
+G=load();started=!!G;G=G||newGame();render();

@@ -2,7 +2,7 @@
 const fs=require('fs'),vm=require('vm'),path=require('path');
 const store={},ctx={console,Math,JSON,Object,localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=v}};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/game.js'),'utf8')+`
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/game.js'),'utf8')+fs.readFileSync(path.join(__dirname,'../js/settings.js'),'utf8').replace(/^applySet\(\);$/m,'')+`
 let failed=0;const ok=(c,m)=>{if(!c)failed++;console.log((c?'PASS ':'FAIL ')+m)};
 const seeded=s=>()=>(s=(s*16807)%2147483647)/2147483647;
 const run=(s,step=.1)=>{for(let i=0;i<s/step;i++)tick(step)};
@@ -26,6 +26,14 @@ G.money=500;learn('tofu');ok(setPlan('tofu',3)!=='','a fourth dish needs the lon
 G.money=95;G.plan={chuan:20};upgrade('stove');ok(planCost()<=G.money&&G.money===5,'buying an upgrade trims the shopping list to what is left');
 save();const copy=JSON.stringify(G);ok(JSON.stringify(load())===copy,'a save loads back the same');
 localStorage.setItem(KEY,'{broken');ok(load()===null,'a broken save is ignored');
+
+G=newGame();openStall();rep(9);leaveNight();ok(G.rep===30&&G.phase==='prep'&&!N,'leaving a night undoes its reputation');
+rng=seeded(5);openStall();arrive();const w1=N.q[0].max;patience=1.4;rng=seeded(5);openStall();arrive();ok(Math.abs(N.q[0].max-w1*1.4)<1e-9,'the easy pace makes guests wait longer');patience=1;N=null;
+
+applySet=()=>{};
+ok(bind('chili','C')===''&&SET.binds.chili==='C','a free key is simply taken');
+ok(bind('pan0','A')==='seat0'&&SET.binds.seat0==='Q'&&new Set(Object.values(SET.binds)).size===16,'a key in use changes places, so no key does two things');
+ok(keyOf({key:'q',code:'KeyQ'})==='Q'&&keyOf({key:'Process',code:'KeyQ'})==='Q'&&keyOf({key:'ArrowUp'})==='↑'&&!keyOf({key:' ',code:'Space'})&&!keyOf({key:'Enter',code:'Enter'}),'letters (with an input method on too) and arrows can be used, Space and Enter not');
 
 /* bots: one action every 'pace' seconds; careful = seasons properly */
 function week(seed,pace,careful){
