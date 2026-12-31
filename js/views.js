@@ -216,7 +216,7 @@ function vHome(){
   <div class="vs num">VS</div>
   <div><div class="t disp" style="--tc:${A.color}">${A.name}</div><div class="str">综合实力 <span class="num">${as}</span></div></div></div>
   ${(()=>{const t=tacFor(ob.r,rating(ms));return `<p class="opptac-line">对手预计打法 <b class="opptac">${TACT[t]}</b>${t==='att'&&S.tactic!=='def'?'<span class="muted"> · 防守反击有反击加成</span>':t==='def'&&S.tactic==='def'?'<span class="muted"> · 双方都缩在后面，可能是一场闷战</span>':''}</p>`})()}
-  ${vOppReport(opp,ob,tacFor(ob.r,rating(ms)))}
+  ${vOppReport(opp,ob,tacFor(ob.r,rating(ms)),rating(ms)<rating(os))}
   <div class="go"><span class="muted" style="font-size:14px">阵型 ${S.formation}，战术${TACT[S.tactic]}</span>
   <button class="btn" data-act="oppXI">查看对手阵容</button><button class="btn" data-act="tab" data-arg="squad">调整阵容</button>
   ${isMatchDay()?'<button class="btn primary" data-act="play">开始比赛</button>':`<span class="muted" style="font-size:14px">${nextMatchDay()-S.day} 天后开赛</span>`}</div>
@@ -624,7 +624,12 @@ function vFacilities(){
     ${L>1&&!building?`<button class="btn small" data-act="fdown" data-arg="${k}" title="降一级，省下每周 ${money(UPKEEP[L]-UPKEEP[L-1])} 维护费（不退钱）">降级</button>`:''}</div>`}).join('')}</div></section>`;
 }
 // scout department level 3+: what our scouts say about the next opponent
-function vOppReport(opp,ob,tac){
+// weaker overall and still set up to go forward: going at a weak line adds attack only, it doesn't make up for this
+function riskNote(weaker){
+  const why=[FORMS[S.formation].DF<=3&&'三后卫',S.tactic==='att'&&'全力进攻'].filter(Boolean);
+  return weaker&&why.length?`<div class="risk">⚠ 你整体比对方弱，${why.join('加')}会更容易丢球。想稳一点，${S.tactic==='def'?'改用四后卫或五后卫':'改打防守反击'}。</div>`:'';
+}
+function vOppReport(opp,ob,tac,weaker){
   if(facLv('scout')<3)return '';
   const xi=onPitch(opp,ob.ids),roles=slotRoles(ob.form),line={};
   xi.forEach((p,i)=>{if(p)(line[roles[i]]=line[roles[i]]||[]).push(p.ovr)});
@@ -635,6 +640,7 @@ function vOppReport(opp,ob,tac){
   return `<div class="oppr"><b>球探情报：${opp.name}</b>（预计 ${ob.form}，${TACT[tac]}）
   <div class="lines">${avg.map(a=>`<span class="${a===weak?'weak':''}">${POS[a.pos]} <b class="num">${a.v}</b></span>`).join('')}</div>
   ${wl?`<div class="target ${lv>=5&&on?'on':''}"><b>${TARGET[wl][0]}</b>（平均 ${weak.v}）${lv>=4?`：${TARGET[wl][1]}，进攻 +${TARGET_BONUS}。`:'。'}${lv>=5?`<span>${on?'✓ 你目前的安排已针对':'· 你目前的安排未针对'}</span>`:''}</div>`:''}
+  ${riskNote(weaker)}
   <span>王牌：${star.name}（${POS[star.pos]}，${star.ovr}${star.sig?`，必杀「${star.sig}」`:''}）。${hurt?`对方 ${hurt} 人伤停。`:''}</span></div>`;
 }
 function vAcademy(){

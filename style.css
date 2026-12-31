@@ -783,6 +783,7 @@ button.xi-tok{cursor:pointer}
 
 /* scout report: the weak line and whether we go at it */
 .oppr .target{font-size:13px;margin:6px 0;padding:6px 8px;border-radius:8px;border:1px dashed var(--line)}
+.oppr .risk{color:var(--red-text);font-weight:700}
 .oppr .target.on{border:1px solid var(--pitch);background:var(--pitch-soft)}
 .oppr .target span{display:block;font-size:12px;color:var(--muted)}
 .oppr .target.on span{color:var(--pitch);font-weight:700}
