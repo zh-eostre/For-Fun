@@ -25,6 +25,7 @@ main.prep{display:grid;gap:16px;grid-template-columns:1fr 320px;align-items:star
 .how{grid-column:1/-1;border:2px dashed #4c6a69;border-radius:8px;padding:12px 16px}.how ol{padding-left:22px;margin-top:4px}
 .menu,.shop,.receipt{background:var(--paper);color:var(--ink);border-radius:4px;padding:16px;color-scheme:light}
 .menu{border-top:10px solid var(--red)}.shop{border-top:10px solid var(--tarp)}
+.side{display:grid;gap:16px}.boosts{border-top-color:var(--lamp)}.boosts .buy{background:#e6d6b6;color:var(--ink)}.boosts .buy[aria-pressed=true]{background:var(--lamp)}.boosts .buy:disabled{background:none;color:var(--soft)}
 .row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px}
 .dish,.up{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #dccdb0}.menu .soft{margin-bottom:8px}.shop h2{margin-bottom:8px}
 .dish:not(.on) .food{filter:grayscale(.8);opacity:.6}
@@ -32,7 +33,7 @@ main.prep{display:grid;gap:16px;grid-template-columns:1fr 320px;align-items:star
 .step button:disabled{opacity:.4}.buy{background:var(--tarp);color:#fff;white-space:nowrap}.buy:disabled{background:#dccdb0;color:var(--soft)}
 .quiet{font-weight:500;color:var(--soft);padding:6px 0}
 .open{position:fixed;inset:auto 0 0;background:var(--deep);border-top:2px solid #2c4a4d;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:center;gap:24px;z-index:2}
-.go{background:var(--lamp);color:var(--ink);font-size:20px;font-weight:900;padding:8px 36px;min-height:52px}.go:hover{background:#ffc56f}.go:disabled{background:#4c5a5a;color:#9aa}
+.go{white-space:nowrap;background:var(--lamp);color:var(--ink);font-size:20px;font-weight:900;padding:8px 36px;min-height:52px}.go:hover{background:#ffc56f}.go:disabled{background:#4c5a5a;color:#9aa}
 main.result{display:grid;place-items:center;padding-top:16px}.receipt{width:min(420px,100%);padding:24px;display:grid;gap:12px}
 .receipt dl div{display:flex;justify-content:space-between;padding:4px 0}.receipt dd{margin:0;font-weight:700}.receipt .sum{border-top:2px dashed var(--ink);margin-top:6px;padding-top:10px;font-size:22px;font-weight:900}
 .advice{font-weight:700;color:#a5321a}.rank{font-size:40px;line-height:1.2;font-weight:900;text-align:center;color:#c43a1d}

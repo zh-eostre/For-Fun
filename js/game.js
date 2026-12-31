@@ -33,6 +33,15 @@ const UPGRADES={
   warmer:{name:'保温盖',note:()=>'熟了以后多放 4 秒才焦',cost:[60]},
   board:{name:'加长菜单板',note:()=>'一晚能卖 3 种 → 4 种',cost:[80]}
 };
+// a dish can be raised to level 5: each level sells for more and cooks faster
+const LEVEL={max:5,price:.15,cook:.08,cost:[15,40,80,150]};
+// bought for one night at a time; the price goes up a little every night
+const BOOSTS={
+  helper:{name:'请帮手',note:'帮你看着锅，熟了也不会焦',cost:25},
+  snack:{name:'送小菜',note:'客人多等 25%',cost:35},
+  music:{name:'暖场音乐',note:'连续上对 3 单就进热潮',cost:30},
+  fine:{name:'上等食材',note:'每份多卖 20%',cost:60}
+};
 // right orders in a row fill the charge; full, the stall is on a roll: faster cooking and double tips for a while
 const RUSH={need:6,sec:12,speed:1.5,tips:2};
 // one goal a night, shown by day. need: how much, by night and expected guests; now: how far along; clean: none allowed,
@@ -47,32 +56,49 @@ const GOALS={
   nolost:{text:()=>'不气走一位客人',clean:true,now:()=>N.lost},
   exact:{text:()=>'辣度全部弄对',clean:true,now:()=>N.wrong}
 };
-const RANKS=[[4000,'夜市传奇'],[2600,'人气名摊'],[1500,'街坊最爱'],[600,'小有名气'],[-1e9,'新手摊主']];
+const rushNeed=()=>G.boost.music?3:RUSH.need;
+const RANKS=[[5000,'夜市传奇'],[3000,'人气名摊'],[1600,'街坊最爱'],[600,'小有名气'],[-1e9,'新手摊主']];
 
 let rng=Math.random,G=null,N=null,patience=1;  // G: the week (saved); N: the night being played (not saved); patience: from the settings
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const newGame=()=>({goal:{k:'rush',n:1,pay:40},v:1,phase:'prep',night:1,money:80,rep:30,total:0,own:Object.keys(DISHES).filter(d=>!DISHES[d].unlock),
+const newGame=best=>({week:1,best:best||null,lv:{},boost:{},goal:{k:'rush',n:1,pay:40},v:1,phase:'prep',night:1,money:80,rep:30,total:0,own:Object.keys(DISHES).filter(d=>!DISHES[d].unlock),
   up:Object.fromEntries(Object.keys(UPGRADES).map(k=>[k,0])),plan:{cha:4,chuan:6,fen:4},last:null});
 function save(){try{localStorage.setItem(KEY,JSON.stringify(G));return true}catch(e){return false}}
-function load(){try{const g=JSON.parse(localStorage.getItem(KEY));if(!(g&&g.v===1&&g.night>=1&&g.night<=NIGHTS))return null;if(!g.goal)g.goal={k:'nolost',n:0,pay:40};return g}catch(e){return null}}
+function load(){try{
+  const g=JSON.parse(localStorage.getItem(KEY));if(!(g&&g.v===1&&g.night>=1&&g.night<=NIGHTS))return null;
+  if(!g.goal)g.goal={k:'nolost',n:0,pay:40};
+  // from before the stall could go on after a week
+  if(!g.week)Object.assign(g,{week:1,lv:{},boost:{},best:g.phase==='end'?{total:g.total,week:1}:null});
+  return g;
+}catch(e){return null}}
 
 /* ---------- before opening ---------- */
 const tonight=()=>WEEK[G.night-1];
 const menuMax=()=>3+G.up.board,pansMax=()=>2+G.up.stove;
 const menu=()=>Object.keys(DISHES).filter(d=>G.plan[d]>0);
+const dayNo=()=>(G.week-1)*NIGHTS+G.night;
+const levelOf=d=>G.lv[d]||1;
+const priceAt=(d,l)=>Math.round(DISHES[d].price*(1+LEVEL.price*(l-1))),cookAt=(d,l)=>DISHES[d].cook*(1-LEVEL.cook*(l-1));
+const priceOf=d=>Math.round(priceAt(d,levelOf(d))*(G.boost.fine?1.2:1)),cookOf=d=>cookAt(d,levelOf(d));
+const levelCost=d=>{const m=LEVEL.cost[levelOf(d)-1];return m&&Math.round(DISHES[d].price*m/10)*10};  // undefined: at the top
+const boostCost=k=>Math.round(BOOSTS[k].cost*(1+.06*(dayNo()-1))/5)*5;
+const extraCost=()=>Object.keys(BOOSTS).reduce((s,k)=>s+(G.boost[k]?boostCost(k):0),0);
+const nightCost=()=>planCost()+extraCost();
+// every week draws a bigger, less patient crowd, up to a point
+const weekCrowd=()=>Math.min(.6,.15*(G.week-1)),weekWait=()=>Math.max(.65,1-.07*(G.week-1));
 const planCost=()=>menu().reduce((s,d)=>s+G.plan[d]*DISHES[d].cost,0);
-const gap=()=>6.6/((1+.11*(G.night-1)+.12*G.up.sign+(G.rep-50)/160)*(tonight().busy||1));  // seconds between guests
+const gap=()=>6.6/((1+.11*(G.night-1)+.12*G.up.sign+weekCrowd()+(G.rep-50)/160)*(tonight().busy||1));  // seconds between guests
 const expected=()=>Math.round(NIGHT_SEC/gap());
 function setPlan(d,n){
   if(!G.own.includes(d))return '还没学会这道菜';
   n=clamp(n,0,40);const had=G.plan[d]||0;
   if(n>0&&!had&&menu().length>=menuMax())return `菜单只写得下 ${menuMax()} 种，先撤掉一种`;
-  if(n>had&&planCost()+(n-had)*DISHES[d].cost>G.money)return '钱不够备这么多料';
+  if(n>had&&nightCost()+(n-had)*DISHES[d].cost>G.money)return '钱不够备这么多料';
   G.plan[d]=n;return '';
 }
 function newGoal(){
   const own=G.own,k=weighted(Object.fromEntries(Object.keys(GOALS).filter(k=>k!==G.goal.k).map(k=>[k,1]))),x=GOALS[k];
-  G.goal={k,n:x.clean?0:x.need(G.night,expected()),pay:25+15*G.night};
+  G.goal={k,n:x.clean?0:x.need(G.night,expected()),pay:25+15*G.night+40*(G.week-1)};
   if(k==='sell')G.goal.d=own[Math.floor(rng()*own.length)];
 }
 const goalText=(g=G.goal)=>GOALS[g.k].text(g.n,g.d);
@@ -82,22 +108,32 @@ function goalState(){
   return x.clean?{now,done:now===0&&N.served>=CLEAN_MIN,lost:now>0}:{now:Math.min(now,g.n),done:now>=g.n,lost:false};
 }
 // money spent on a recipe or an upgrade can leave the shopping list too expensive: trim it from the biggest pile
-function trimPlan(){while(planCost()>G.money){const d=menu().sort((a,b)=>G.plan[b]*DISHES[b].cost-G.plan[a]*DISHES[a].cost)[0];G.plan[d]--}}
+function trimPlan(){
+  if(nightCost()>G.money)G.boost={};
+  while(planCost()>G.money){const d=menu().sort((a,b)=>G.plan[b]*DISHES[b].cost-G.plan[a]*DISHES[a].cost)[0];G.plan[d]--}
+}
 function learn(d){const c=DISHES[d].unlock;if(G.own.includes(d)||G.money<c)return false;G.money-=c;G.own.push(d);trimPlan();return true}
 const upCost=k=>UPGRADES[k].cost[G.up[k]];  // undefined: nothing left to buy
 function upgrade(k){const c=upCost(k);if(c==null||G.money<c)return false;G.money-=c;G.up[k]++;trimPlan();return true}
 
+function levelUp(d){const c=levelCost(d);if(!G.own.includes(d)||c==null||G.money<c)return false;G.money-=c;G.lv[d]=levelOf(d)+1;trimPlan();return true}
+function toggleBoost(k){
+  if(G.boost[k]){delete G.boost[k];return ''}
+  if(nightCost()+boostCost(k)>G.money)return '钱不够，可以先少备点料';
+  G.boost[k]=1;return '';
+}
+
 /* ---------- the night ---------- */
 function openStall(){
-  if(G.phase!=='prep'||!menu().length||planCost()>G.money)return false;
-  const cost=planCost();
-  N={t:0,cost,stock:Object.fromEntries(menu().map(d=>[d,G.plan[d]])),pans:Array(pansMax()).fill(null),hand:null,q:Array(SEATS).fill(null),
+  if(G.phase!=='prep'||!menu().length||nightCost()>G.money)return false;
+  const cost=nightCost();
+  N={t:0,cost,extra:extraCost(),stock:Object.fromEntries(menu().map(d=>[d,G.plan[d]])),pans:Array(pansMax()).fill(null),hand:null,q:Array(SEATS).fill(null),
     next:1.5,id:1,got:0,tips:0,rep0:G.rep,served:0,lost:0,wrong:0,burnt:0,combo:0,best:0,charge:0,rush:0,rushes:0,sold:{},events:[]};
   return true;
 }
 const say=(kind,text,seat)=>N.events.push({kind,text,seat});  // ui.js empties this list
 const keepOf=d=>DISHES[d].keep+G.up.warmer*4;
-const panState=p=>!p?'empty':p.t<DISHES[p.d].cook?'cooking':p.t<DISHES[p.d].cook+keepOf(p.d)?'ready':'burnt';
+const panState=p=>!p?'empty':p.t<cookOf(p.d)?'cooking':p.t<cookOf(p.d)+keepOf(p.d)?'ready':'burnt';
 const inWork=d=>N.pans.filter(p=>p&&p.d===d&&panState(p)!=='burnt').length+(N.hand&&N.hand.d===d?1:0);
 const canMake=d=>N.stock[d]+inWork(d)>0;
 function weighted(o){let r=rng()*Object.values(o).reduce((a,b)=>a+b,0);for(const k in o){r-=o[k];if(r<0)return k}return Object.keys(o)[0]}
@@ -111,7 +147,7 @@ function order(type,skip){
 function arrive(){
   const seat=N.q.indexOf(null);if(seat<0)return;  // a full stall: they walk on by
   const type=weighted(tonight().mix),o=order(type);if(!o)return;
-  const max=GUESTS[type].wait*(1+.15*G.up.stool)*patience;
+  const max=GUESTS[type].wait*(1+.15*G.up.stool)*(G.boost.snack?1.25:1)*weekWait()*patience;
   N.q[seat]={id:N.id++,type,...o,wait:max,max};say('arrive','');
 }
 const soldOut=()=>Object.keys(N.stock).every(d=>!canMake(d));
@@ -141,19 +177,19 @@ function serve(i){
   const c=N.q[i],h=N.hand;if(!c)return '';
   if(!h)return '手上还没有菜';
   if(h.d!==c.d)return `${GUESTS[c.type].name}要的是${DISHES[c.d].name}`;
-  const g=GUESTS[c.type],price=DISHES[c.d].price,right=h.chili===c.chili;
+  const g=GUESTS[c.type],price=priceOf(c.d),right=h.chili===c.chili;
   const tip=right?Math.round(price*g.tip*c.wait/c.max*(N.rush>0?RUSH.tips:1)):0,pay=right?price+tip:Math.round(price/2);
   N.got+=pay;N.tips+=tip;N.served++;N.sold[c.d]=(N.sold[c.d]||0)+1;N.q[i]=null;N.hand=null;
   if(right){
     N.combo++;N.best=Math.max(N.best,N.combo);rep(g.word);say('good',`+${pay}`,i);
-    if(!N.rush&&++N.charge>=RUSH.need){N.charge=0;N.rush=RUSH.sec;N.rushes++;say('rush','热潮！煮得更快，小费翻倍')}
+    if(!N.rush&&++N.charge>=rushNeed()){N.charge=0;N.rush=RUSH.sec;N.rushes++;say('rush','热潮！煮得更快，小费翻倍')}
   }else{slip();N.wrong++;rep(-g.word);say('bad',`${c.chili?'不够辣':'太辣了'} +${pay}`,i)}
   return '';
 }
 function tick(dt){
   if(!N||N.done)return;
   N.t+=dt;const fast=N.rush>0?RUSH.speed:1;N.rush=Math.max(0,N.rush-dt);
-  N.pans.forEach(p=>{if(!p)return;const was=panState(p);p.t+=was==='cooking'?dt*fast:dt;if(was==='cooking'&&panState(p)==='ready')say('ready','');if(was!=='burnt'&&panState(p)==='burnt'){N.burnt++;say('burnt',`${DISHES[p.d].name}焦了`)}});
+  N.pans.forEach(p=>{if(!p)return;const was=panState(p);p.t+=was==='cooking'?dt*fast:G.boost.helper&&was==='ready'?0:dt;if(was==='cooking'&&panState(p)==='ready')say('ready','');if(was!=='burnt'&&panState(p)==='burnt'){N.burnt++;say('burnt',`${DISHES[p.d].name}焦了`);}});
   N.q.forEach((c,i)=>{
     if(!c)return;
     if(!canMake(c.d)){  // the last one burnt or was thrown out: they pick something else, or leave without a grudge
@@ -169,15 +205,16 @@ function closeStall(){
   N.done=true;
   const goal={text:goalText(),ok:goalState().done,pay:G.goal.pay},profit=N.got-N.cost+(goal.ok?goal.pay:0),left=Object.entries(N.stock).filter(([,n])=>n>0);
   G.money+=profit;G.total+=profit;
-  G.last={goal,best:N.best,rushes:N.rushes,night:G.night,got:N.got,tips:N.tips,cost:N.cost,profit,served:N.served,lost:N.lost,wrong:N.wrong,burnt:N.burnt,rep:G.rep-N.rep0,left,early:N.t<NIGHT_SEC};
+  G.last={goal,best:N.best,rushes:N.rushes,night:G.night,got:N.got,tips:N.tips,cost:N.cost-N.extra,extra:N.extra,profit,served:N.served,lost:N.lost,wrong:N.wrong,burnt:N.burnt,rep:G.rep-N.rep0,left,early:N.t<NIGHT_SEC};
   G.phase=G.night>=NIGHTS?'end':'result';
+  if(G.phase==='end'){G.last.record=!!G.best&&G.total>G.best.total;if(!G.best||G.last.record)G.best={total:G.total,week:G.week}}
 }
-// on to the next day; someone with nearly nothing left is lent enough to open
+// on to the next day, or the next week with everything kept; someone with nearly nothing left is lent enough to open
 function nextDay(){
-  if(G.phase!=='result')return;
-  G.night++;G.phase='prep';G.lent=G.money<40;if(G.lent)G.money=40;
+  if(G.phase==='end'){G.week++;G.night=0;G.total=0}else if(G.phase!=='result')return;
+  G.night++;G.phase='prep';G.boost={};G.lent=G.money<40;if(G.lent)G.money=40;
   trimPlan();newGoal();N=null;
 }
 // walk away from a night under way: it never happened, and starts over next time
 function leaveNight(){if(N&&!N.done)G.rep=N.rep0;N=null}
-const rank=t=>RANKS.find(([m])=>t>=m)[1];
+const rank=t=>RANKS.find(([m])=>t>=m*(1+1.2*(G.week-1)/G.week))[1];  // the bar rises with the weeks, as takings do
