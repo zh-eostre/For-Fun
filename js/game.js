@@ -255,11 +255,12 @@ function sideOf(p,c,move){
   return {id:p.id,club:c.id,move,risk:risky(c),fair,fairFee:fee,will:8+(move?(c.needs.includes(p.pos)?10:2):4+s*3)+c.rel/8+(p.form-6.5)*4+fit(p,c)*4+rng()*8+lv('law')*3,patience:4+lv('law'),max:4+lv('law'),used:{},last:null,
     terms:{wage:r2(Math.max(fair,p.wage)),role:Math.max(1,s),years:3,fee,clause:0,exit:0,starts:0,bonus:0,sell:0},lines:[]};
 }
+const settled=p=>p.years>=3&&p.wage>fairWage(p)*.85?'合同还长，薪水也合理':'';
 function openDeal(id,to){
   const p=client(id),c=G.clubs[to??p.club],move=c.id!==p.club;
   if((p.cool||{})[c.id]>G.week)return `${c.name}要过 ${p.cool[c.id]-G.week} 周才肯再谈`;
   const again=renewBar(p,move);if(again)return again;
-  if(!move&&p.years>=3&&p.wage>fairWage(p)*.85)return '合同还长，薪水也合理，球会不肯重谈';
+  if(!move&&settled(p))return settled(p);
   if(move&&barred(p,c))return barred(p,c);
   if(move&&!p.suitors.includes(c.id))return '他们还没有兴趣';
   if(move){const q=price(p,c);if(q.bid<q.ask)return '两家球会的转会费还没谈拢'}
@@ -353,10 +354,13 @@ const RAISES={wage:(D,t)=>{t.wage=r2(t.wage+D.fair*.08)},fee:(D,t)=>{t.fee=r1(t.
 const raised=(D,k)=>{const t={...D.terms};RAISES[k](D,t);return t},canRaise=(D,k)=>raised(D,k)[k]!==D.terms[k]&&!(k==='exit'&&G.clubs[D.club].tier===2);
 // the clubs that want him now and have agreed on a price for him, strongest first
 const ready=p=>p.moved?[]:p.suitors.filter(id=>{const c=G.clubs[id],q=price(p,c);return q.bid>=q.ask&&!barred(p,c)&&!((p.cool||{})[id]>G.week)}).sort((a,b)=>G.clubs[b].str-G.clubs[a].str);
-function openAuction(id){
-  const p=client(id),two=ready(p).slice(0,2);if(two.length<2)return '要有两家球会谈拢转会费';
+// stay: his own club bids against the strongest of them to keep him
+const stayBar=p=>{const wait=(p.cool||{})[p.club]-G.week;return wait>0?`${club(p).name}要过 ${wait} 周才肯再谈`:renewBar(p)||settled(p)||(ready(p).length?'':'要有一家球会谈拢转会费')};
+function openAuction(id,stay){
+  const p=client(id),bar=stay?stayBar(p):'';if(bar)return bar;
+  const two=stay?[p.club,ready(p)[0]]:ready(p).slice(0,2);if(two.length<2)return '要有两家球会谈拢转会费';
   if(!spend(AUCTION_ENERGY))return TIRED;
-  G.auction={id,sides:two.map(cid=>{const D=sideOf(p,G.clubs[cid],true),n=D.max+2;return {...D,patience:n,max:n,terms:{...D.terms,wage:r2(D.fair*.95),fee:r1(D.fairFee*.6),years:wantYears(p)}}}),lines:[['him',`${two.map(x=>G.clubs[x].name).join('和')}都来了，先听听他们开什么条件。`]]};return '';
+  G.auction={id,sides:two.map(cid=>{const own=cid===p.club,D=sideOf(p,G.clubs[cid],!own),n=D.max+2;return {...D,patience:n,max:n,terms:{...D.terms,wage:own?Math.max(r2(D.fair*.95),p.wage):r2(D.fair*.95),fee:r1(D.fairFee*.6),years:wantYears(p)}}}),lines:[['him',stay?`${G.clubs[two[1]].name}想买他，${club(p).name}想留他。先听听他们开什么条件。`:`${two.map(x=>G.clubs[x].name).join('和')}都来了，先听听他们开什么条件。`]]};return '';
 }
 const leads=i=>{const [a,b]=[G.auction.sides[i],G.auction.sides[1-i]];return liking(a,a.terms)>=liking(b,b.terms)};
 function raiseBid(i,k){
@@ -365,8 +369,9 @@ function raiseBid(i,k){
   A.lines.push(['me',`${name}，${phrase(k,t[k])}，行吗？`],['him',`${name}：${yes?'好':'这个不行'}。${D.patience?'':'我们的条件就到这里。'}`]);
 }
 function takeBid(i){
-  const A=G.auction,D=A.sides[i];if(liking(D,D.terms)<0)return 'refused';
-  G.auction=null;G.deal={...D,last:{...D.terms},lines:[...A.lines,['me',`就跟${G.clubs[D.club].name}签。`],['him','成交。']]};addRel(G.clubs[A.sides[1-i].club],-3);
+  const A=G.auction,D=A.sides[i],lost=A.sides[1-i].club;if(liking(D,D.terms)<0)return 'refused';
+  G.auction=null;G.deal={...D,last:{...D.terms},lines:[...A.lines,['me',`就跟${G.clubs[D.club].name}签。`],['him','成交。']]};addRel(G.clubs[lost],-3);if(!D.move){const p=client(A.id);p.suitors=p.suitors.filter(x=>x!==lost)}  // he stays, and that buyer gives up
+ 
   sign(D.terms,total(cost(D,D.terms))-D.will);return 'signed';
 }
 function leaveAuction(){

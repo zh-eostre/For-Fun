@@ -108,7 +108,7 @@ function vDetail(p){
   const shop=w&&!p.moved?G.open.flatMap(l=>{const a=best(l,1),b=best(l,2);return [a,b&&(!a||standing(p,b)>standing(p,a))&&b]}).filter(Boolean):[];
   return `<div class="detail">${facts([['能力',Math.floor(p.ovr),diff(Math.floor(p.ovr)-Math.floor(p.ovr0))],['周薪',unit(p.wage),`行情 ${fairWage(p)}`,p.wage<fairWage(p)*.85?'bad':''],['合同',unit(p.years,'年'),[p.clause&&`解约金 ${p.clause}`,p.exit&&'降级可走'].filter(Boolean).join('，'),p.years<=1?'bad':''],['身价',unit(value(p)),diff(value(p)-p.start)],['抽成',unit(p.rate,'%'),`每周 ${r2(p.wage*p.rate/100)}`],['状态',p.form.toFixed(1),`${p.apps} 场 ${p.goals} 球`],lastFact(p),suitFact(p,club(p))])}${vWhy(p)}
     <div class="row">${btn('deal',p.id,'跟球会谈新合同')}${btn('visit',p.id,'跟他吃顿饭','ghost')}${btn('player',p.id,'详细资料','ghost')}${btn('club',p.club,'看他的球队','ghost')}${btn('release',p.id,'解约','ghost')}</div>
-    <h3>想要他的球会${p.suitors.length&&!p.moved?btn('auction',p.id,`让两家竞价<small>${ready(p).length>1?`精力 ${AUCTION_ENERGY}`:`谈拢转会费 ${ready(p).length}/2 家`}</small>`,'bidding',ready(p).length<2):''}</h3>${bids?`<ul class="list">${bids}</ul>`:`<p class="dim">${p.moved?'本季已转会':w?'0 家':'转会窗关着'}</p>`}
+    <h3>想要他的球会${p.suitors.length&&!p.moved?btn('auction',p.id,`让两家竞价<small>${ready(p).length>1?`精力 ${AUCTION_ENERGY}`:`谈拢转会费 ${ready(p).length}/2 家`}</small>`,'bidding',ready(p).length<2)+btn('stay',p.id,`续约竞价<small>${stayBar(p)||`精力 ${AUCTION_ENERGY}`}</small>`,'bidding',stayBar(p)):''}</h3>${bids?`<ul class="list">${bids}</ul>`:`<p class="dim">${p.moved?'本季已转会':w?'0 家':'转会窗关着'}</p>`}
     ${shop.length?`<h3>缺${POS[p.pos]}的球会</h3><ul class="list">${shop.map(c=>`<li>${crest(c)}<div>${named(c)}${spot(p,c,['成功',unit(Math.round(odds(p,c)*100),'%')],['交情',c.rel],['舞台',plus(league(c).fame||0)])}</div>${btn('pitch',p.id+','+c.id,'推销他','ghost')}</li>`).join('')}</ul>${vNext()}`:''}</div>`;
 }
 const spot=(p,c,...more)=>facts([['实力',c.str],['地位',ROLES[standing(p,c)],'','word'],['周薪行情',fairWage(p,c),diff(r2(fairWage(p,c)-p.wage))],suitFact(p,c),...more],'sm');
@@ -253,7 +253,7 @@ const patience=D=>`<p>耐心 <span class="pips" role="img" aria-label="${D.patie
 function vAuction(){
   const A=G.auction,p=client(A.id);
   return `${vTop()}<div class="auction"><section class="room"><h2>${p.name}，两家竞价</h2>${facts([['现薪',unit(p.wage)],['提一个要求','耐心 −1','','word'],['落后的一家','会多加','','word']],'sm')}${vLines(A.lines)}</section>
-    ${A.sides.map((D,i)=>{const c=G.clubs[D.club],t=D.terms,said=A.lines.findLast(l=>l[1].startsWith(c.name+'：'));return `<section class="bidder page-w"><div class="who">${crest(c)}<div><h3>${c.name}</h3><p class="chipline"><span>${flag(c.lg)} ${divOf(c)}</span><span>实力 ${c.str}</span><span>${c.known?BOSSES[c.boss].name:'脾气 ?'}</span></p></div></div>
+    ${A.sides.map((D,i)=>{const c=G.clubs[D.club],t=D.terms,said=A.lines.findLast(l=>l[1].startsWith(c.name+'：'));return `<section class="bidder page-w"><div class="who">${crest(c)}<div><h3>${c.name}</h3><p class="chipline"><span>${flag(c.lg)} ${divOf(c)}</span><span>实力 ${c.str}</span><span>${c.known?BOSSES[c.boss].name:'脾气 ?'}</span>${D.move?'':'<span><b>现在的球会</b></span>'}</p></div></div>
       <div class="mood">${patience(D)}<p class="tags">${leads(i)?'<em class="gold">领先</em>':'<em class="blue">落后</em>'}${D.patience?'':'<em class="red">最后条件</em>'}</p></div>
       ${facts([['周薪',unit(t.wage),`行情 ${D.fair}`],['代理费',unit(t.fee),`行情 ${D.fairFee}`],['地位',ROLES[t.role],'','word'],['合同',unit(t.years,'年')],...Object.keys(TERMS).slice(4).filter(k=>t[k]).map(k=>[TERMS[k][0],TERMS[k][1](t[k]),'','word'])],'sm')}<p class="feel">${feels(D,t)}</p>${said?`<p class="echo">「${said[1].slice(c.name.length+1)}」</p>`:''}
       ${D.patience?`<div class="plays">${Object.keys(RAISES).filter(k=>!(k==='exit'&&c.tier===2)).map(k=>{const ok=canRaise(D,k);return btn('raise',i+','+k,`<b>${TERMS[k][0]}</b><small>${ok?TERMS[k][1](raised(D,k)[k]):'到顶'}</small>`,'ghost',!ok)}).join('')}</div>`:''}${btn('take',i,'跟他们签','main',liking(D,t)<0)}</section>`}).join('')}
@@ -331,7 +331,7 @@ const ACT={
   deal(a){const [p,c]=nums(a),r=openDeal(p,c);if(!r){draft={...G.deal.terms};top0()}return r},
   term(a){const [k,v]=a.split(',');draft[k]=+v},
   offer(){offer(draft)},play,accept(){accept();top0()},adopt(){draft={...G.deal.counter.terms}},
-  auction(a){const r=openAuction(+a);if(!r)top0();return r},raise(a){const [i,k]=a.split(',');raiseBid(+i,k)},take(a){takeBid(+a);top0()},walk(){const r=leaveAuction();top0();return r},
+  auction(a){const r=openAuction(+a);if(!r)top0();return r},stay(a){const r=openAuction(+a,true);if(!r)top0();return r},raise(a){const [i,k]=a.split(',');raiseBid(+i,k)},take(a){takeBid(+a);top0()},walk(){const r=leaveAuction();top0();return r},
   quit(){const r=leaveDeal();top0();return r},
   close(){closeDeal();draft=null;top0()}
 };
