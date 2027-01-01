@@ -9,7 +9,7 @@ const seeded=s=>()=>(s=(s*16807)%2147483647)/2147483647;
 /* rules */
 rng=seeded(7);newGame();const A=G.clients[0];
 ok(G.clubs.length===240&&new Set(G.clubs.map(c=>c.name)).size===240&&A.home==='mys'&&A.suitors.length===1&&club(A).lg!==G.clubs[A.suitors[0]].lg&&G.prospects.length===2&&A.years===1,'a new agency: ten countries with two divisions of 12, one client at home with an offer from abroad, two names to look at');
-ok(G.fix.every(f=>f.length===WEEKS-LEAGUE_FROM+1&&f.every(r=>new Set(r.flat()).size===12)),'every club plays once a round, 22 rounds');
+ok(G.fix.every(f=>f.length===ROUNDS&&f.every(r=>new Set(r.flat()).size===12)),'every club plays once a round, 22 rounds');
 {const p=G.prospects[0];p.trait='ball';p.est=[68,72];p.pot=70;G.energy=3;startTalk(p.id);const m=G.talk.mood;say('play');ok(G.talk.mood===m+18,'saying what he cares about wins him over');say('money');ok(G.talk.mood===m+6,'the wrong thing puts him off');say('money');ok(G.talk.left===1,'the same line twice does nothing');pledge('starter');pledge('raise');ok(G.talk.pledge==='starter','one promise only');
 const bar=signBar(p,8);ok(signBar(p,12)>bar&&signBar(p,5)<bar,'a bigger cut is harder to sell');G.talk.mood=bar;const r=askSign(8);ok(r.ok&&p.pledge.by===1+PLEDGES.starter.weeks&&G.clients.length===2&&!G.prospects.includes(p),'he signs, and the promise has a deadline')}
 {const p=G.prospects[0];G.energy=3;startTalk(p.id);G.talk.mood=0;ok(!askSign(12).ok&&p.cold&&startTalk(p.id)!=='','a talk that fails can not be tried again')}
@@ -51,7 +51,7 @@ const old=JSON.parse(JSON.stringify(G));delete old.open;delete old.home;delete o
 ok(/名气到/.test(send(s.id,{lg:'eng',pos:'',k:'youth',weeks:2}))&&!s.out,'no scouting in a league you have not opened');
 const e=G.energy,had=G.prospects.length;s.lg='jpn';ok(send(s.id,{lg:'mys',pos:'GK',k:'lower',weeks:4})===''&&G.energy===e&&/外面/.test(send(s.id,{lg:'mys',pos:'',k:'youth',weeks:2}))&&/外面/.test(fire(s.id)),'a scout away costs no energy, and can not be sent or sacked');
 const ids=new Set(G.prospects.map(p=>p.id));for(let i=0;i<4;i++){if(i===3)save();G.inbox=[];nextWeek()}const got=G.prospects.filter(p=>!ids.has(p.id)&&p.by);ok(!s.out&&got.length===3&&got.every(p=>p.pos==='GK'&&p.home==='mys'&&p.age>=19&&p.by===s.name)&&load().scouts[0].out,'after 4 weeks he is back with three keepers, and a save keeps him on the road');
-{const all=[...G.clients,...G.prospects,...G.scouts,...G.pool].map(p=>p.name);ok(new Set(all).size===all.length,'nobody shares a name')}ok(haul({lg:'mys'},'mys',2)===2&&haul({lg:'mys'},'chn',2)===1,'he finds one more at home');G.week=25;ok(/来不及/.test(send(s.id,{lg:'mys',pos:'',k:'youth',weeks:2})),'no trips past the end of the season');G.week=5;
+{const all=[...G.clients,...G.prospects,...G.scouts,...G.pool].map(p=>p.name);ok(new Set(all).size===all.length,'nobody shares a name')}ok(haul({lg:'mys'},'mys',2)===2&&haul({lg:'mys'},'chn',2)===1,'he finds one more at home');G.week=WEEKS-1;ok(/来不及/.test(send(s.id,{lg:'mys',pos:'',k:'youth',weeks:2})),'no trips past the end of the season');G.week=5;
 const sharp=eye=>{let pot=0,w=0;for(let i=0;i<200;i++){const [p]=find('youth',1,'mys',{eye});pot+=p.pot;w+=p.est[1]-p.est[0];if(p.est[0]>p.pot||p.est[1]<p.pot)throw new Error('est');G.prospects.pop()}return [pot/200,w/200]},a=sharp(1),b=sharp(3);ok(b[0]>a[0]+2&&b[1]<a[1],'a better eye finds better players and reads them closer: '+a+' / '+b);
 const c=G.pool[0];ok(hire(c.id)!==''&&build('scout')===''&&hire(c.id)===''&&G.scouts.length===2,'a second scout needs a desk');const m=G.money;G.money=0;ok(build('gym')!==''&&!lv('gym'),'no money, no room');G.money=m;
 const price1=roomCost('gym'),up=upkeep();build('gym');ok(G.money===r1(m-price1)&&roomCost('gym')>price1&&upkeep()>up&&G.spent>0,'each level costs more, and has to be kept up');build('gym');build('gym');ok(build('gym')!==''&&lv('gym')===3,'three levels at most');
@@ -81,14 +81,32 @@ ok(e.pledge.by===4&&e.cool[5]===3&&e.signed===-6&&G.seen.photo===-4&&G.later[0].
 ok(verdict().grown===0,'growth is counted from the start of the season');
 const c0=club(a),names=()=>squad(c0).filter(x=>!x.mine).map(x=>x.name),s2=squad(c0);ok(s2.every(x=>x.age<=34)&&JSON.stringify(names())===JSON.stringify(names()),'the men at other clubs get older and are replaced');
 const n=G.clients.length;release(a.id);ok(G.clients.length===n-1,'a client can be let go')}
+/* the cups */
+{rng=seeded(5);newGame('mys');const K=G.cups.mys,ids=G.clubs.filter(c=>c.lg==='mys').map(c=>c.id),all=[...K.next.flat(),...K.bye];
+ok(K.next.length===8&&K.bye.length===8&&new Set(all).size===24&&all.every(id=>ids.includes(id))&&K.bye.every(id=>G.clubs[id].tier===1),'all 24 clubs are in the cup, the strongest join later');
+const p=G.clients[0],fans=new Set();let apps=0;G.money=500;p.trait='ball';p.club=K.bye[0];
+while(!G.over){G.inbox=[];p.trust=80;const wk=G.week,before=p.apps,was=JSON.parse(JSON.stringify(K)),rep=G.rep;nextWeek();
+if(CUP_WEEKS.includes(wk)){const t=K.played.at(-1);if(t.length!==was.next.length||t.some(([h,a,x,y,w,pens])=>w!==(x>y?h:x<y?a:w)||pens!==+(x===y)||![h,a].includes(w)))throw new Error('tie');if(p.apps-before===2)apps++}
+else if(p.apps-before>1)throw new Error('two games in week '+wk)}
+ok(K.played.map(r=>r.length).join()==='8,8,4,2,1'&&K.won===K.played[4][0][4]&&Object.values(G.cups).every(c=>c.won!==null&&G.clubs[c.won].lg===Object.keys(G.cups).find(l=>G.cups[l]===c)),'five rounds and one winner in every country');
+ok(G.week===WEEKS&&G.clubs.every(c=>c.pl===ROUNDS)&&Object.values(G.play).every(P=>P.won!==null)&&G.clubs.filter(c=>going(c)==='up').length===20&&G.clubs.filter(c=>going(c)==='down').length===20,'cup and play-off games do not count in the table, and two go up and two down everywhere');
+ok(apps>0,'our man plays in the cup as well as the league');
+// a cup won: everyone there is glad, and it stays on his record
+rng=seeded(5);newGame('mys');const q=G.clients[0];for(let i=0;i<4;i++)advance(G.cups.mys);const [h]=G.cups.mys.next[0];q.club=h;q.trait='ball';q.trust=50;G.week=25;G.clubs[h].str=200;const rep=G.rep;playKnockouts();
+ok(G.cups.mys.won===h&&q.trust===56&&G.rep===rep+2&&q.won===1&&q.medal===1&&/赢得马来西亚杯/.test(q.log.at(-1)[1])&&G.news.some(n=>/夺冠/.test(n.t)&&n.kind==='good'),'a cup won: trust, fame and a line on his record');
+const old=JSON.parse(JSON.stringify(G));delete old.cups;delete old.play;old.week=17;localStorage.setItem(KEY,JSON.stringify(old));let g=load();ok(g.cups.eng.played.length===3&&g.cups.eng.next.length===2&&!g.play,'an older save joins the cups where they should be by now');
+old.week=26;old.over='season';old.clubs.forEach(c=>c.pl=22);localStorage.setItem(KEY,JSON.stringify(old));g=load();G=g;ok(Object.values(g.play).every(P=>P.won!==null)&&g.cups.eng.won!==null&&Array.isArray(nextSeason())&&G.week===1&&!G.play&&G.cups.eng.played.length===0,'and one whose season was over goes straight on to the next')}
 /* two divisions */
 {rng=seeded(21);newGame('mys');G.open=['mys'];const two=(l,t)=>G.clubs.filter(c=>c.lg===l&&c.tier===t).length,all=()=>Object.keys(LEAGUES).every(l=>two(l,1)===12&&two(l,2)===12);
 ok(all()&&G.fix.length===20&&G.clubs.every(c=>divOf(c)&&(c.tier===1||c.str<=LEAGUES[c.lg].str[1]+2)),'every country has a second division of 12, and it is weaker');
 const top=table('mys',1),low=table('mys',2);[...top].forEach((c,i)=>{c.pts=60-i;c.pl=22});[...low].forEach((c,i)=>{c.pts=60-i;c.pl=22});
 const mk=(c,o)=>{const p=makePlayer(20,c.str,c.str+6);Object.assign(p,{club:c.id,years:3,rate:8,trust:60,wage:1,start:0,ovr0:p.ovr,trait:'ball',...o});G.clients.push(p);return p},a=mk(top[11],{}),b=mk(top[10],{exit:1}),d=mk(low[0],{}),e=mk(top[3],{});
-ok(going(top[11])==='down'&&going(top[9])===''&&going(low[1])==='up'&&going(low[2])===''&&risky(top[8])&&!risky(top[7])&&!risky(low[11]),'the last two go down, the first two come up, the last four are in danger');
-G.week=26;G.over='season';const says=nextSeason();
-ok(all()&&top[11].tier===2&&top[10].tier===2&&low[0].tier===1&&low[1].tier===1&&top[9].tier===1&&G.fix.every(f=>f[0].flat().every(id=>G.clubs[id].tier===G.clubs[f[0][0][0]].tier)),'four clubs change places, and the new fixtures know it');
+ok(going(top[11])==='down'&&going(top[9])===''&&going(low[0])==='up'&&going(low[1])==='play'&&going(low[4])==='play'&&going(low[5])===''&&risky(top[8])&&!risky(top[7])&&!risky(low[11]),'the last two go down, the first comes up, the next four play off, the last four are in danger');
+startPlay();const P=G.play.mys;ok(P.next[0][0]===low[1].id&&P.next[0][1]===low[4].id&&P.next[1][0]===low[2].id,'second plays fifth, third plays fourth');
+advance(P);ok(P.next.length===1&&going(low[1])===(P.next.flat().includes(low[1].id)?'play':''),'two are left for the final');advance(P);const won=G.clubs[P.won];ok(low.slice(1,5).includes(won)&&going(won)==='up'&&low.filter(c=>going(c)).length===2,'and the winner goes up with the champion');
+for(const l in G.play)if(l!=='mys'){advance(G.play[l]);advance(G.play[l])}for(const c of G.clubs)c.pl=22;
+G.week=WEEKS;G.over='season';const says=nextSeason();
+ok(all()&&top[11].tier===2&&top[10].tier===2&&low[0].tier===1&&won.tier===1&&!G.play&&top[9].tier===1&&G.fix.every(f=>f[0].flat().every(id=>G.clubs[id].tier===G.clubs[f[0][0][0]].tier)),'four clubs change places, and the new fixtures know it');
 ok(a.wage===.75&&b.wage===1&&a.trust===55&&d.trust===65&&e.trust===60&&says.some(x=>x.name===a.name&&/降级/.test(x.what))&&G.news.some(n=>/升上大马超级/.test(n.t)),'going down costs a man a quarter of his wage unless his contract lets him out');
 const buyer=top[0],v=value(b);b.role=a.role=2;ok(price(b,buyer).ask===Math.round(v*EXIT)&&price(a,buyer).ask===Math.round(value(a)*1.2*.8),'a club that went down sells for less, half the value with the way out');
 G.energy=9;const D0={id:e.id,club:top[9].id,fair:1,fairFee:10,risk:true},t={wage:1,fee:5,role:2,years:3,clause:0};ok(total(cost(D0,{...t,exit:1}))>total(cost(D0,t))&&liking(D0,{...t,exit:1})>liking(D0,t),'the way out costs something at a club in danger, and the player likes it');
