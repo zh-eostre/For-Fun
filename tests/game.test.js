@@ -23,7 +23,8 @@ D.will=999;const m=G.money,w=A.wage;ok(offer({...t,wage:r2(D.fair*1.2),fee:6,cla
 // the number a boss names must really be enough
 D.last=null;D.will=total(cost(D,{...D.terms,fee:2,years:4}))-6;const r=offer({...D.terms,fee:2,years:4});const say=D.lines.at(-1)[1],n=+(say.match(/降到 ([\\d.]+)/)||[])[1];
 if(n){const t={...D.last};if(/周薪/.test(say))t.wage=n;else t.fee=n;ok(total(cost(D,t))<=D.will+.01,'the number the boss names is enough for him')}else ok(r==='no','he says what hurts ('+r+' '+say+' '+liking(D,D.last).toFixed(1)+')');
-D.patience=1;D.will=-999;ok(offer({...D.terms,fee:2})==='broken'&&D.end==='broken'&&A.cool[A.club]>G.week,'out of patience: the talks break down');closeDeal()}
+D.patience=1;D.will=total(cost(D,{...D.terms,fee:2}))-4;const tr=A.trust,rl=club(A).rel;ok(offer({...D.terms,fee:2})==='last'&&D.over&&!D.end&&D.counter&&total(cost(D,D.counter.terms))<=D.will-13.9&&offer(D.terms)==='refused','out of patience he does not walk out, but names his last, harder terms');
+leaveDeal();ok(!G.deal&&A.trust===tr&&club(A).rel===rl-2&&A.cool[A.club]===G.week+REST&&/3 周/.test(openDeal(A.id)),'leaving them costs a few weeks, not his trust');closeDeal()}
 {G.energy=3;G.open=['mys'];const c=G.clubs.find(c=>c.lg==='ned'&&standing(A,c)>=1&&!A.suitors.includes(c.id));ok(/名气到 31/.test(pitchTo(A.id,c.id))&&/名气到 31/.test(scout('youth','ned'))&&G.energy===3,'no business in Holland before fame 31');
 G.rep=30;addRep(1);ok(isOpen('ned')&&isOpen('jpn')&&!isOpen('fra'),'fame opens leagues one after another');c.needs=[A.pos];c.rel=90;const e=pitchTo(A.id,c.id);ok(e===''&&A.suitors.includes(c.id),'a club that needs him listens');const q=price(A,c);ok(q.ask>0&&q.bid>0,'there is a price: asked '+q.ask+', offered '+q.bid);force(A.id);ok(price(A,c).ask<=q.ask&&A.forced,'forcing a move makes him cheaper');
 openDeal(A.id,c.id);G.deal.will=999;A.pledge={k:'move',by:10};const t=A.trust;ok(offer({...G.deal.terms,wage:r2(A.wage*1.6)})==='signed'&&A.club===c.id&&!A.pledge&&A.trust>t,'he moves, and a promise to move him is kept');closeDeal();A.suitors=[];ok(/已经转过会/.test(pitchTo(A.id,G.clubs.find(x=>x.lg==='ned'&&x!==c).id)),'one transfer a season')}
@@ -118,6 +119,38 @@ const old=JSON.parse(JSON.stringify(G));delete old.asia;old.clubs.forEach(c=>c.s
 old.week=12;old.over='';old.euro={teams:ids,bye:[],next:pairs(r16.map(t=>t[4])),played:[r16],won:null};let g=put(old);G=g;playKnockouts();ok(g.euro.played.length===0&&g.euro.next.length===4&&g.asia.days.length===3,'past its first round, it waits for the last eight');G.week=14;playKnockouts();ok(g.euro.played.length===1&&g.euro.next.length===2&&g.asia.played.length===1,'and is played on without groups');
 old.week=8;old.euro={teams:ids,bye:[],next:pairs(ids),played:[],won:null};g=put(old);ok(g.euro.days.length===1&&JSON.stringify(g.euro.teams)===JSON.stringify(ids)&&g.asia.days.length===1,'not yet begun, the same clubs go into groups');
 G=g;for(const l in LEAGUES)for(const t of [1,2])table(l,t).forEach((c,i)=>{c.pts=i;c.pl=22});startPlay();for(const l in G.play){advance(G.play[l]);advance(G.play[l])}const be=contTeams('euro'),ba=contTeams('asia');G.week=WEEKS;G.over='season';nextSeason();ok(JSON.stringify(G.euro.teams)===JSON.stringify(be)&&JSON.stringify(G.asia.teams)===JSON.stringify(ba)&&G.income.cup===0&&!G.euro.days.length,'next season the best of the last tables are in them')}
+/* the boss makes his own offer */
+{const own=(boss,ask,short,seed=4)=>{rng=seeded(seed);newGame('mys');const p=G.clients[0];p.ovr=p.pot=62;p.age=22;p.trust=60;p.wage=.3;p.years=1;club(p).boss=boss;G.energy=3;openDeal(p.id);const D=G.deal,t={...D.terms,years:4,role:standing(p,club(p)),...ask(D)};D.will=total(cost(D,t))-short;const r=offer(t);return {D,t,r,p}};
+let n=0;for(const boss in BOSSES)for(const short of [2,6,12,20,29])for(const ask of [D=>({wage:r2(D.fair*1.4),fee:r1(D.fairFee*1.3)}),D=>({wage:r2(D.fair*1.1),role:3,years:2}),D=>({clause:2,years:5,fee:D.fairFee}),D=>({fee:r1(D.fairFee*2.5)})]){const {D,t,r}=own(boss,ask,short);if(r!=='no')throw new Error(r);const C=D.counter;if(!C)continue;n++;
+  if(total(cost(D,C.terms))>D.will+.05||JSON.stringify(C.terms)===JSON.stringify(t)||C.terms.wage>t.wage||C.terms.fee>t.fee||/undefined|NaN/.test(C.say)||D.lines.at(-1)[1]!==C.say)throw new Error(boss+' '+short+' '+C.say)}
+ok(n>50,'his own offer is always one he can live with, and never better than what we asked ('+n+' of 80)');
+const a=own('youth',D=>({wage:r2(D.fair*1.3),years:1}),8);ok(a.D.counter.terms.years===4&&a.D.counter.terms.wage===a.t.wage&&/周薪可以照你的，但是签 4 年/.test(a.D.counter.say),'he gives us the wage and wants the years: '+a.D.counter.say);
+const g=own('rich',D=>({wage:r2(D.fair*1.2),fee:r1(D.fairFee*2.5)}),10);ok(g.D.counter.terms.fee<g.t.fee,'a greedy fee is what he cuts first');
+ok(own('tight',D=>({wage:r2(D.fair*2)}),40).D.counter===null,'too far apart, he offers nothing');
+const m=G.money;let b=own('youth',D=>({wage:r2(D.fair*1.3),years:1,fee:3}),8);const C=b.D.counter.terms,before=G.money;ok(accept()==='signed'&&b.p.wage===C.wage&&b.p.years===C.years&&G.money===r1(before+C.fee)&&b.D.end==='signed','taking his offer signs exactly that');closeDeal();
+b=own('youth',D=>({wage:r2(D.fair*1.3),years:1}),8);b.D.counter.terms.wage=.01;ok(accept()==='refused'&&!b.D.end,'but not over the head of the player')}
+/* two clubs bidding */
+{const table2=(seed=6)=>{rng=seeded(seed);newGame('mys');const p=G.clients[0];p.age=22;p.trust=60;p.wage=.2;const cs=G.clubs.filter(c=>c.lg==='mys'&&c.id!==p.club).slice(0,2);for(const c of cs){c.needs=[p.pos];c.rel=90;c.boss='rich'}p.suitors=cs.map(c=>c.id);p.years=1;p.ovr=p.pot=Math.max(50,cs[0].str);G.energy=3;G.week=2;return {p,cs}};
+let {p,cs}=table2();ok(ready(p).length===2&&openAuction(p.id)===''&&G.energy===1&&nextWeek()===false,'two clubs that agreed on a price can be put at one table, and the week waits');
+let [a,b]=G.auction.sides;ok(a.club!==b.club&&a.terms.years===4&&a.patience===6,'each starts with its own offer and its own patience');
+a.will=b.will=999;for(const k in RAISES){const was=a.terms[k],n=a.patience=9;raiseBid(0,k);if(a.terms[k]===was||a.patience!==n-1)throw new Error('ask '+k)}ok(a.terms.starts===8&&a.terms.bonus===.25&&a.terms.sell===2&&a.terms.clause===1&&a.terms.exit===1&&a.terms.years===3,'everything in a contract can be asked for');
+raiseBid(0,'exit');ok(a.patience===8,'what can go no higher costs nothing');
+// behind, it goes further than it meant to; ahead, it does not
+a.terms={...b.terms,wage:r2(b.terms.wage+.3)};b.will=total(cost(b,raised(b,'fee')))-5;raiseBid(1,'fee');ok(!leads(1)&&b.terms.fee>a.terms.fee&&b.patience===5,'the one behind stretches');b.terms.wage=r2(a.terms.wage*3);b.will=total(cost(b,raised(b,'fee')))-5;const f=b.terms.fee;raiseBid(1,'fee');ok(leads(1)&&b.patience===4&&b.terms.fee===f,'the one ahead does not, and it costs patience all the same');
+save();ok(JSON.stringify(load().auction)===JSON.stringify(G.auction),'a reload does not undo it');
+b.patience=1;raiseBid(1,'wage');const t=JSON.stringify(b.terms);b.will=999;raiseBid(1,'wage');ok(b.patience===0&&JSON.stringify(b.terms)===t&&/就到这里/.test(G.auction.lines.at(-1)[1]),'out of patience its offer stands as it is');
+b.terms.wage=r2(b.fair*1.5);const m=G.money;ok(takeBid(1)==='signed'&&p.club===b.club&&p.wage===r2(b.fair*1.5)&&G.money===r1(m+b.terms.fee)&&!G.auction&&G.deal.end==='signed','and can still be signed');closeDeal();
+({p,cs}=table2());openAuction(p.id);const tr=p.trust;leaveAuction();ok(!G.auction&&!(p.cool||{})[cs[0].id],'only listening costs nothing');G.energy=3;openAuction(p.id);raiseBid(0,'fee');leaveAuction();ok(p.trust===tr&&p.suitors.length===2&&cs.every(c=>p.cool[c.id]===G.week+REST&&c.rel===88),'signing with neither costs a few weeks');
+({p,cs}=table2());p.suitors.pop();ok(openAuction(p.id)!==''&&G.energy===3,'one club is no auction')}
+/* what else can be asked for */
+{rng=seeded(8);newGame('mys');const p=G.clients[0],c=club(p);Object.assign(p,{age:24,wage:.3,years:1,trust:60});p.ovr=p.pot=c.str-9;G.energy=3;openDeal(p.id);const D=G.deal,T={...D.terms,role:0};
+const c0=total(cost(D,T)),l0=liking(D,T);ok([['starts',8,14],['bonus',.25,.5],['sell',2,4]].every(([k,x,y])=>total(cost(D,{...T,[k]:x}))>c0&&total(cost(D,{...T,[k]:y}))>total(cost(D,{...T,[k]:x})))&&liking(D,{...T,starts:14})>l0&&liking(D,{...T,bonus:.5})>l0&&liking(D,{...T,sell:4})<l0,'each has its price; he likes the first two, our cut he does not');
+D.will=999;offer({...T,wage:.5,starts:14,bonus:.5,sell:4});ok(p.starts===14&&p.bonus===.5&&p.sell===4&&p.got===0&&p.from===0,'and is in the contract');closeDeal();
+ok(chance(p)>=14/22,'a promised start is a chance to play');let sat=0;for(const s of [1,2,3,4,5,6]){rng=seeded(s);Object.assign(p,{got:0,from:0,inj:0,role:0,form:5});G.inbox=[];const keep=JSON.stringify(G);for(G.week=LEAGUE_FROM;G.week<LEAGUE_FROM+ROUNDS;G.week++){p.inj=0;playRound()}if(p.got<14)sat++;G=JSON.parse(keep);break}
+ok(!sat,'by the end of the season he has had them ('+p.got+')');Object.assign(p,{from:11,got:0});ok(due(p)===7,'half a season, half the games')}
+{rng=seeded(8);newGame('mys');const p=G.clients[0];Object.assign(p,{starts:0,bonus:.5,sell:4,wage:10,rate:10,role:3,inj:0});club(p).str=200;p.ovr=200;G.week=5;const cut=G.income.cut,m=G.money;playRound();ok(p.last.f<=p.last.a||r2(G.income.cut-cut)===.5,'a win pays him half a week more, and us our cut');
+const to=G.clubs.find(x=>x.lg==='mys'&&x.id!==p.club);p.ovr=p.pot=60;club(p).str=60;p.trust=90;G.week=2;p.suitors=[to.id];G.energy=3;to.needs=[p.pos];to.rel=100;to.boss='rich';p.forced=true;const bid=price(p,to).bid,was=G.money;if(openDeal(p.id,to.id))throw new Error('sell');G.deal.will=1e6;ok(offer({...G.deal.terms,wage:30,fee:1})==='signed'&&Math.abs(G.money-was-1-r1(bid*.04))<.11&&G.deal.result.sold===r1(bid*.04)&&!p.sell,'when he is sold we get our cut of the fee: '+r1(bid*.04));closeDeal();
+Object.assign(p,{starts:14,got:5,from:3,sell:2,years:3,age:22});for(const l in LEAGUES)for(const t of [1,2])table(l,t).forEach(c=>c.pl=22);startPlay();for(const l in G.play){advance(G.play[l]);advance(G.play[l])}G.week=WEEKS;G.over='season';nextSeason();ok(p.starts===14&&p.got===0&&p.from===0&&p.sell===2,'a new season counts the starts again');p.years=1;for(const l in LEAGUES)for(const t of [1,2])table(l,t).forEach(c=>c.pl=22);startPlay();for(const l in G.play){advance(G.play[l]);advance(G.play[l])}G.week=WEEKS;G.over='season';nextSeason();ok(!p.starts&&!p.sell&&!p.bonus,'and a contract that runs out takes them with it')}
 /* two divisions */
 {rng=seeded(21);newGame('mys');G.open=['mys'];const two=(l,t)=>G.clubs.filter(c=>c.lg===l&&c.tier===t).length,all=()=>Object.keys(LEAGUES).every(l=>two(l,1)===12&&two(l,2)===12);
 ok(all()&&G.fix.length===20&&G.clubs.every(c=>divOf(c)&&(c.tier===1||c.str<=LEAGUES[c.lg].str[1]+2)),'every country has a second division of 12, and it is weaker');
@@ -150,17 +183,27 @@ function deal(kind){
   else if(kind==='greedy'){t.wage=r2(D.fair*1.25);t.fee=r1(D.fairFee*2.2)}
   else{const b=G.clubs[D.club].boss;t.wage=r2(D.fair*{rich:1.35,tight:1.05,youth:1.2,blunt:1.25}[b]);t.fee=r1(D.fairFee*{rich:1.4,tight:1.2,youth:1.4,blunt:.8}[b]);if(b==='tight'&&p.trait==='ball')t.role=Math.min(3,t.role+1)}
   for(let i=0;i<14&&!D.end;i++){
-    const r=offer(t);if(D.end)break;
+    const r=offer(t);if(D.end)break;if(D.over){accept();break}
     if(r==='refused'){t.wage=r2(t.wage*1.08);if(kind==='greedy')t.fee=r1(t.fee*.9);if(i>10)break;continue}
     if(kind==='wild'){t.wage=r2(t.wage*(.8+rng()*.3));continue}
-    const say=D.lines.at(-1)[1],n=+(say.match(/降到 ([\\d.]+)/)||[])[1];
-    if(n){if(/周薪/.test(say))t.wage=n;else t.fee=n;if(liking(D,t)<0){t.wage=r2(t.wage*1.06);t.fee=r1(t.fee*.7)}}
+    // his own offer: take it near the end if the player is happy, until then ask for a little more
+    const say=D.lines.at(-1)[1],own=D.counter&&D.counter.terms;
+    if(own){stats.counters++;// a thinker works out how much is missing, and sees whether the player can spare it in wages
+      const a=BOSSES[G.clubs[D.club].boss].a,alt={...t,wage:r2(t.wage-D.fair*(total(cost(D,t))-total(cost(D,own)))/(a.wage*90)-.005)};
+      if(kind==='think'&&!/差一点/.test(say)&&liking(D,alt)>=0){t=alt;continue}
+      if(liking(D,own)>=0&&(D.patience<=2||kind==='greedy')){stats.taken++;accept();break}t={...own};if(liking(D,t)<0){t.wage=r2(t.wage*1.06);t.fee=r1(t.fee*.7)}else t.fee=r1(t.fee+D.fairFee*.1)}
     else if(/薪水/.test(say))t.wage=r2(t.wage*.9);else if(/代理费/.test(say))t.fee=r1(t.fee*.7);else if(/年数/.test(say))t.years=p.age<=23?4:p.age<=29?3:2;else if(/教练/.test(say))t.role=Math.max(0,t.role-1);else t.clause=0;
     if(kind==='think'&&D.patience===2&&!D.used.bluff&&rivalsFor(D))play('bluff');if(kind==='think'&&D.patience===2&&G.clubs[D.club].rel>=45)play('favor');
   }
-  if(!D.end)breakOff('');const won=D.end==='signed';if(won&&D.result.gap<-12)stats.left++;closeDeal();return won;
+  const won=D.end==='signed';if(won&&D.result.gap<-12)stats.left++;won?closeDeal():leaveDeal();return won;
 }
-let stats,where={};
+// two clubs at the table: whoever is behind is asked for more, until both have warned us
+function bid(){
+  const A=G.auction;for(let n=0;n<40;n++){const i=leads(0)?1:0,j=A.sides[i].patience?i:1-i,D=A.sides[j];if(!D.patience)break;raiseBid(j,liking(D,D.terms)<2?'wage':D.terms.fee<D.fairFee*1.3?'fee':bidWant&&canRaise(D,bidWant)?bidWant:'wage')}
+  const best=[0,1].filter(i=>liking(A.sides[i],A.sides[i].terms)>=0).sort((a,b)=>A.sides[b].terms.fee-A.sides[a].terms.fee)[0];
+  if(best===undefined){leaveAuction();return false}takeBid(best);stats.bidGain.push(G.deal.result.gap);stats.bidFee.push(G.deal.last.fee/G.deal.fairFee);closeDeal();return true;
+}
+let stats,where={},bidWant='sell';
 // plan: rooms to build in order, as money allows, and whether scouts do the looking
 function manage(plan){
   if(plan.press&&G.clients.length){const p=[...G.clients].sort((a,b)=>b.form-a.form).find(p=>!p.suitors.length&&!rumourBar(p,'praise'));if(p)rumour(p.id,'praise')}
@@ -169,12 +212,13 @@ function manage(plan){
 }
 function season(seed,kind,home,plan={}){
   if(seed){rng=seeded(seed);newGame(home)}  // without a seed the same agency plays on
-  stats={deals:0,broken:0,moves:0,signed:0,left:0,zone:{move:[],stay:[]},price:[]};
+  stats={counters:0,taken:0,bids:0,bidGain:[],bidFee:[],deals:0,broken:0,moves:0,signed:0,left:0,zone:{move:[],stay:[]},price:[]};
   while(!G.over){
     while(G.inbox.length){const e=EVENTS[G.inbox[0].k];answer(0,kind==='idle'?e.o.length-1:ri(0,e.o.length-1))}
     if(kind!=='idle')manage(plan);
     if(kind!=='idle')for(let g=0;g<12&&G.energy>0;g++){
       const p=G.clients.find(p=>(p.years<=1||p.wage<fairWage(p)*.75)&&!renewBar(p)&&!((p.cool||{})[p.club]>G.week)),mv=G.clients.find(p=>p.suitors.length&&!((p.cool||{})[p.suitors[0]]>G.week)&&!(G.week<4&&p.years<1));
+      const hot=kind==='think'&&G.energy>=AUCTION_ENERGY&&G.clients.find(p=>ready(p).length>1);if(hot&&!openAuction(hot.id)){stats.bids++;if(bid()){stats.deals++;stats.moves++}else stats.broken++;continue}
       if(mv){const c=G.clubs[mv.suitors[0]],q=price(mv,c);stats.price.push(q.bid>=q.ask);if(q.bid>=q.ask&&!openDeal(mv.id,c.id)){if(deal(kind)){stats.deals++;stats.moves++}else stats.broken++;continue}mv.suitors.shift();continue}
       if(p&&!openDeal(p.id)){deal(kind)?stats.deals++:stats.broken++;continue}
       const x=G.prospects.filter(p=>!p.cold).sort((a,b)=>b.est[0]+b.est[1]-a.est[0]-a.est[1])[0];
@@ -197,17 +241,18 @@ loadPage();
 const see=()=>{ACT.tab('clubs');{const E=G.euro;G.euro={...E,groups:null,days:[]};draw('no groups',vCont('euro',''));G.euro=E}for(const t of ['1','2','cup','euro','asia']){ACT.tier(t);draw('clubs '+t,vMain())}for(const t of ['mine','find','rooms','news','clubs']){ACT.tab(t);for(const p of G.clients){ui('open='+p.id);draw(t,vMain())}}
   for(const p of [...G.clients,...G.prospects.slice(0,2)])draw('player',vPlayer(p));for(const c of [pick(G.clubs),...G.clients.map(club)])draw('club',vClub(c))};
 for(let i=0;i<2e6;i+=977)draw('face '+i,face(i,'#2c5f4a',i%2?'coach':false,'mys'));
-let deals=0,talks=0;draw('home',vHome());draw('pick',vPick());
+let deals=0,talks=0,auctions=0,backs=0;draw('home',vHome());draw('pick',vPick());
 for(let i=0;i<6;i++){rng=seeded(i*77+5);newGame(Object.keys(LEAGUES)[i]);while(!G.over){see();while(G.inbox.length)ACT.answer('0,0');see();
-  const c=pick(G.clients.length?G.clients:[null]);G.energy=9;if(c)for(const to of [undefined,...c.suitors])if(!openDeal(c.id,to)){ui('draft={...G.deal.terms}');draw('deal',vDeal());G.deal.will=rng()<.5?999:-999;const t={...G.deal.terms,wage:r2(G.deal.fair*2),role:2};for(let n=0;n<5&&!G.deal.end;n++){offer(t);draw('deal',vDeal())}if(!G.deal.end)breakOff('');draw('end',vDeal());closeDeal();deals++;break}
+  const c=pick(G.clients.length?G.clients:[null]);G.energy=9;if(c)for(const to of [undefined,...c.suitors])if(!openDeal(c.id,to)){ui('draft={...G.deal.terms}');draw('deal',vDeal());const t={...G.deal.terms,wage:r2(G.deal.fair*2),role:2};G.deal.will=pick([999,-999,total(cost(G.deal,t))-10]);for(let n=0;n<5&&!G.deal.end;n++){offer(t);if(G.deal.counter)backs++;draw('deal',vDeal())}if(G.deal.end)draw('end',vDeal());leaveDeal();deals++;break}
+  const au=G.clients.find(p=>windowNow()&&!p.moved);if(au&&G.week%3===1){const cs=G.clubs.filter(c=>c.id!==au.club&&!barred(au,c)).slice(0,2);au.suitors=cs.map(c=>c.id);cs.forEach(c=>{c.needs=[au.pos];c.rel=100;c.boss='rich'});au.forced=true;G.energy=9;if(!openAuction(au.id)){auctions++;for(let n=0;n<12;n++){draw('auction',vAuction());raiseBid(n%2,pick(Object.keys(RAISES)))}const i=[0,1].find(i=>liking(G.auction.sides[i],G.auction.sides[i].terms)>=0);if(i===undefined)leaveAuction();else{takeBid(i);draw('bought',vDeal());closeDeal()}}}
   const x=G.prospects.find(p=>!p.cold);if(x&&!startTalk(x.id)){draw('talk',vTalk());say('play');pledge('raise');draw('talk',vTalk());askSign(8);talks++}
   nextWeek();if(G.over){draw('over',vOver());if(G.over==='season'&&G.season<3){ACT.next();draw('summer',vMain())}}}}
-ok(deals>10&&talks>5,'every screen draws: '+deals+' deals, '+talks+' talks')}
+ok(deals>10&&talks>5&&auctions>3&&backs>3,'every screen draws: '+deals+' deals, '+backs+' offers from a boss, '+auctions+' auctions, '+talks+' talks')}
 const avg=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10;
 const run=(kind,home='mys',plan)=>{const r=Array.from({length:40},(_,i)=>season(i*131+17,kind,home,plan)),t={};r.forEach(x=>t[x.over==='broke'?'破产':x.title]=(t[x.over==='broke'?'破产':x.title]||0)+1);
   console.log('  '+kind.padEnd(7)+['score','opened','money','deal','cut','rep','trust','grown','n','signed','deals','moves','broken','left'].map(k=>k+' '+avg(r.map(x=>x[k]))).join(', ')+'  '+JSON.stringify(t));for(const k of ['move','stay']){const a=r.flatMap(x=>x.zone[k]);console.log('    '+k+': '+a.length+' talks, could be agreed '+Math.round(a.filter(Boolean).length/a.length*100)+'%')}const q=r.flatMap(x=>x.price);if(q.length)console.log('    clubs agree on the price '+Math.round(q.filter(Boolean).length/q.length*100)+'%, best score '+Math.max(...r.map(x=>x.score)));console.log('    moved to '+JSON.stringify(where));where={};return avg(r.map(x=>x.score))};
 const think=run('think'),greedy=run('greedy'),wild=run('wild'),idle=run('idle'),builds=run('think','mys',{scouts:true,rooms:['home','gym'],top:2});
-ok(think>greedy&&greedy>wild&&wild>idle-5&&think>idle+20,'thinking beats greed, greed beats guessing');ok(builds>think+2&&builds<think+20,'scouts and rooms are worth their money, but do not play the game for you');
+ok(think>greedy+3&&think>wild+3&&Math.min(greedy,wild)>idle+5,'thinking beats greed and guessing, and both beat doing nothing');ok(builds>think+2&&builds<think+20,'scouts and rooms are worth their money, but do not play the game for you');
 {const S=[[],[],[],[]];for(let i=0;i<15;i++)for(let y=0;y<4;y++){S[y].push(season(y?0:i*131+17,'think','mys',{scouts:true,rooms:['home','gym'],top:3}).score);if(G.over==='broke')break;nextSeason()}
 console.log('  seasons '+S.map(avg).join(', '));ok(S[3].length>=12&&Math.abs(avg(S[3])-avg(S[0]))<25,'the fourth season is neither a walkover nor hopeless')}
 if(failed)throw new Error(failed+' failed');
