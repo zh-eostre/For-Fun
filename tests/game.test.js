@@ -162,6 +162,12 @@ p=set();court(p).n=3;lure();rng=()=>.99;const rep=G.rep;ok(/走了/.test(answer(
 p=set();court(p).n=3;lure();const m2=G.money,y=r1(buyOut(p)/2);answer(0,2);ok(!G.clients.length&&G.money===r1(m2+y),'and letting him go pays something');
 p=set();r=court(p);p.trust=90;lure();ok(!p.rival&&p.quiet===G.week+QUIET,'enough trust and they give up');
 p=set();court(p);G.inbox=[{k:'poach',id:p.id,t:'x'}];p.rival=undefined;const old=dress(JSON.parse(JSON.stringify(G)));ok(old.clients[0].rival.n===4,'an offer waiting in an older save still works')}
+/* the table of agencies */
+for(const l in LEAGUES){rng=seeded(7);newGame(l);if(place()!==10||G.place!==10||firms().length!==10||new Set(firms().map(f=>f.name)).size!==10)throw new Error('ranking '+l)}ok(true,'ten agencies in every country, and a new one starts at the bottom');
+{const p=G.clients[0],f=G.firms[5],own=f.own,pts=points(f);p.rival={by:f.name,rate:5,n:4};p.trust=5;G.inbox=[{k:'poach',id:p.id,t:'x'}];const v=value(p);answer(0,2);ok(f.own===own+v&&points(f)>pts&&f.got[0]===p.name,'who takes your player climbs with him');
+G.prospects=[{...makePlayer(20,60,70),gone:1}];const sum=()=>G.firms.reduce((s,f)=>s+f.own,0),was=sum();nextWeek();ok(sum()>was,'so does who signs the one you let go by');
+G.rep=100;G.clients=[{...p,ovr:99,pot:99,rival:null,trust:90}];G.news=[];G.place=10;ranking();ok(place()<10&&G.place===place()&&/升到第/.test(G.news[0].t),'passing others is news');const top=G.place;G.rep=0;G.clients=[];ranking();ok(G.place>top&&/掉到第/.test(G.news[0].t),'so is falling back');G.news=[];ranking();ok(!G.news.length,'standing still is not');
+const old=JSON.parse(JSON.stringify(G));delete old.firms;delete old.place;const o=dress(old);ok(o.firms.length===9&&o.place>=1&&o.place0===o.place,'an older save gets its rivals')}
 /* bonds */
 {rng=seeded(4);newGame('eng');const p=G.clients[0];p.trust=60;ok(bond(p)===0&&line(p)===safe(),'a new man is a stranger');const s0=stays(p);
 tie(p,'x',3);tie(p,'x',4);ok(bond(p)===2&&line(p)===safe()-8&&stays(p)===s0+12&&/朋友/.test(G.news[0].t),'what you share makes him harder to lure away, and the paper notices');

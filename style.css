@@ -137,3 +137,5 @@ aside h2{font-size:18px}.news li{font-size:14px;padding:9px 0;border-top:1px sol
   .host{align-items:center;gap:14px}.host .face{width:96px;height:96px}.host .sticker{width:100px}.host h2{font-size:21px}.chat{max-height:260px}.plays,.press .plays{grid-template-columns:1fr}.bidder .plays{grid-template-columns:repeat(3,1fr)}.bidder .plays button{padding:8px 8px}.bidder{padding:16px}.paper{padding:28px 18px 20px;transform:none}.echo{display:block}
   .cover{align-content:center;gap:10px;padding:20px 0}.cover h1{font-size:50px}.cover p{font-size:16px}.fan{height:280px;order:-1}.fan .sticker{width:136px;margin-left:-68px;top:34px}.pick h1{font-size:30px}.end>h1{font-size:48px}.end .album small{font-size:12px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.firms .me{background:#fff4c9}.firms th b{display:inline-block;min-width:26px;color:var(--dim)}.firms .me b{color:inherit}.firms th small{display:block;padding-left:26px}
+@media(max-width:600px){.firms th,.firms td{padding:8px 6px}.firms th:first-child{padding-left:12px}.firms th b{min-width:20px}.firms th small{padding-left:20px;white-space:normal}}

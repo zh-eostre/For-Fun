@@ -35,7 +35,7 @@ const SCOUTS={
   camp:{name:'精英训练营',cost:4,age:[17,20],ovr:[2,10],room:[8,20],blur:4},
   vet:{name:'成名球员',cost:3,age:[25,33],ovr:[8,15],room:[1,4],blur:3}
 };
-const RIVALS=['鼎星体育','环球经纪','黄金脚公司'];
+const RIVALS=['鼎星体育','环球经纪','黄金脚公司','远航体育','九号经纪','蓝鲸体育','北斗经纪','银河球员','新星代理'];
 const NICK=['流星','铁骑','海鹰','石狮','南风','浪潮','猛虎','黑豹','雷霆','飞马','巨鳄','金鹰','烈火','白鲨','野牛','红隼','战象','疾风','银狼','火凤','苍龙','赤狐','冰熊','夜枭'];
 const COLORS=['#B23A2E','#1F5F99','#C9822B','#2C6E49','#7A5C2E','#4B4B8F','#8C2F5A','#1E7F86','#5E7D2B','#3E5C76','#6B3F7A','#B5527A'];
 
@@ -136,6 +136,7 @@ function dress(g){
   for(const e of g.inbox)if(e.k==='poach')for(const p of g.clients)if(p.id===e.id&&!p.rival)p.rival={by:RIVALS[0],rate:5,n:LURE};  // from before rivals took their time
   if(g.deal&&g.deal.end==='broken')g.deal=null;  // talks no longer break down
   const was=G,over=g.over==='season',gone=w=>w<g.week||over;G=g;
+  if(!g.firms){g.firms=makeFirms();g.place=g.place0=place()}
   if(!g.cups){
     g.cups=makeCups();for(const w of CUP_WEEKS)if(gone(w))for(const l in g.cups)advance(g.cups[l]);
     if(over&&!g.play){startPlay();for(const l in g.play){advance(g.play[l]);advance(g.play[l])}}
@@ -431,8 +432,22 @@ const EVENTS={
   youth:{if:p=>p.age<=21&&p.form>=6.7,t:p=>`国家青年队想征召${p.name}，但他最近很累。`,o:[['去，机会难得',p=>{p.ovr+=1;p.pot=Math.max(p.pot,p.ovr);p.form-=.3;addRep(2);addTrust(p,p.trait==='star'?8:3);return '他穿上国家队球衣那张照片，上了头版。'}],['留下来休息',p=>{p.form+=.4;addTrust(p,p.trait==='star'?-8:3);return p.trait==='star'?'他看着电视里的比赛，一整晚没跟你说话。':'他好好睡了三天，状态回来了。'}]]},
   charity:{solo:true,t:()=>'一家报社想写你的专访，不过要花一整天。',o:[['接受',()=>{G.energy=Math.max(0,G.energy-1);addRep(4);return '报道登出来了，有人开始认得你的名字。'}],['没空',()=>'记者去找了你的对手。']]}
 };
-function drop(p,t,to){G.clients=G.clients.filter(x=>x!==p);addRep(-2);news(to?`${p.name}跟${to}走了。`:`${p.name}离开了公司。`,'bad');return t}
+function drop(p,t,to){G.clients=G.clients.filter(x=>x!==p);addRep(-2);if(to)take(to,p,true);news(to?`${p.name}跟${to}走了。`:`${p.name}离开了公司。`,'bad');return t}
 /* ---------- other agencies ---------- */
+// ten agencies in your country: points = fame + what their players are worth, 100 for what a well run agency there has after four seasons.
+// size: where a firm belongs, and drifts back to every season
+const FIRM_SIZES=[185,165,150,135,120,105,90,70,50];
+const full=()=>1650+(LEAGUES[G.home].str[0]-63)*60,headcount=f=>Math.max(1,Math.round(f.own/full()*9));
+const makeFirms=()=>{const n=shuffle(RIVALS);return FIRM_SIZES.map((size,i)=>({name:n[i],size,rep:size/2,own:Math.round(size/200*full()),got:[]}))};
+const points=f=>Math.round(f.rep+f.own/full()*100);
+const firms=()=>[{me:true,name:'你的公司',rep:G.rep,own:G.clients.reduce((s,p)=>s+value(p),0)},...G.firms].sort((a,b)=>points(b)-points(a)),place=()=>firms().findIndex(f=>f.me)+1;
+function take(name,p,ours){const f=G.firms.find(f=>f.name===name);if(!f)return;f.own+=value(p);f.rep=Math.min(100,f.rep+1);if(ours)f.got.push(p.name)}
+// every four weeks the table comes out
+function ranking(){
+  for(const f of G.firms){f.rep=clamp(r1(f.rep+(rng()-.5)*2),5,100);f.own=Math.round(f.own*(.98+rng()*.04))}
+  const all=firms(),now=place(),was=G.place;G.place=now;
+  if(now<was)news(`公司升到第 ${now} 名，超过了${all[now].name}。`,'good','biz');else if(now>was)news(`公司掉到第 ${now} 名，${all[now-2].name}排在前面。`,'bad','biz');
+}
 // they only go for a man whose trust is under the line, and for one of yours every QUIET weeks at most. it is higher in a harder country, and rises faster there every season
 const grade=()=>LEVELS.findIndex(x=>x[1].includes(G.home)),safe=(g=grade(),s=G.season)=>Math.min(88,55+g*5+(s-1)*(4+g*2));
 const LURE=4,QUIET=12,lured=p=>p.trust>=line(p)?-1:p.trust<line(p)-20?2:1;
@@ -589,13 +604,13 @@ function nextWeek(){
   if(G.week>=WEEKS){G.over='season';return true}
   if(lv('press'))addRep(lv('press')*.3);openUp();world(res);G.week++;G.energy=ENERGY;if(G.week%4===1)fillPool(G);
   for(const x of G.later.filter(x=>x.w<=G.week)){pay(-x.n);news(x.t,'good')}G.later=G.later.filter(x=>x.w>G.week);
-  for(const p of G.prospects.filter(p=>p.gone<=G.week))news(`${p.name}跟${pick(RIVALS)}签约了。`,'','world');
+  for(const p of G.prospects.filter(p=>p.gone<=G.week)){const by=pick(RIVALS);take(by,p);news(`${p.name}跟${by}签约了。`,'','world')}
   G.prospects=G.prospects.filter(p=>p.gone>G.week);scoutsBack();
   const w=windowNow();
   if(w&&w[0]===G.week){rollNeeds();news(`${w[2]}开了，到第 ${w[1]} 周为止，沙特多开 ${LATE} 周。`,'','world')}
   for(const p of G.clients){p.suitors=p.suitors.filter(id=>windowNow(G.clubs[id].lg));if(!w)p.forced=false}
   if(w)askAround();
-  lure();if(rng()<.5)rollEvent();
+  lure();if(rng()<.5)rollEvent();if(G.week%4===1)ranking();
   return true;
 }
 // clubs come asking, more often for a man in form
@@ -642,7 +657,7 @@ function ride(p){
 function nextSeason(){
   if(G.over!=='season')return null;
   const v=verdict(),said=[],end=G.week,back=x=>x-end;
-  G.past.push({season:G.season,score:v.score,title:v.title,money:r1(worth()-G.base),rep:Math.floor(G.rep),n:G.clients.length});
+  G.past.push({season:G.season,score:v.score,title:v.title,money:r1(worth()-G.base),rep:Math.floor(G.rep),n:G.clients.length,place:place()});
   const euro=contTeams('euro'),asia=contTeams('asia'),moves=upAndDown();
   for(const c of G.clubs){
     const [top,low]=league(c).str;c.str=clamp(c.str+ri(-2,2),low-1,top+1);for(const k in c.line)c.line[k]=clamp(c.line[k]+ri(-2,2),-4,4);
@@ -664,6 +679,8 @@ function nextSeason(){
     const r=ride(p);if(r)said.push(r);if(--p.years<=0)said.push(runOut(p));
     p.ovr0=p.ovr;p.start=value(p);
   }
+  for(const f of G.firms){f.size=clamp(f.size+ri(-8,8),40,195);f.rep=r1((f.rep+f.size/2)/2);f.own=Math.round((f.own+f.size/200*full())/2);f.got=[]}
+  G.place=G.place0=place();
   G.season++;G.base=worth();G.fix=allFixtures();G.cups=makeCups();G.euro=makeCont('euro',euro);G.asia=makeCont('asia',asia);G.play=null;rollNeeds();fillPool(G);for(const k of ['youth','lower'])find(k,1);askAround();
   for(const x of said)news(`${x.name}：${x.what}${x.wage?`，周薪 ${x.wage} 万`:''}。`);
   for(const t of moves)news(t,'','world');
