@@ -3,7 +3,7 @@ const lv=k=>G.fac[k]||0,scale=()=>LEAGUES[G.home].goal,MAX_LV=3;
 // stats: what a room gives at a level
 const ROOMS={
   scout:{name:'球探部',cost:4,stats:[['球探名额',n=>1+n]]},
-  gym:{name:'训练室',cost:6,stats:[['24 岁以下进步',n=>`+${n*15}%`]]},
+  gym:{name:'训练室',cost:6,stats:[['24 岁以下成长速度',n=>`+${n*15}%`]]},
   med:{name:'康复室',cost:4,stats:[['伤停时间',n=>n?'50%':'100%'],['低潮每周回升',n=>`+${r1(n*.1)}`]]},
   press:{name:'公关室',cost:5,stats:[['每周名气',n=>`+${r1(n*.3)}`]]},
   law:{name:'法务室',cost:5,stats:[['老板耐心',n=>4+n],['老板让步',n=>`+${n*3}`]]},
@@ -51,10 +51,10 @@ function world(res){
   if(res){
     const top=near.map(c=>({c,r:res[c.id]})).filter(x=>x.r&&x.r[0]>x.r[1]).map(({c,r})=>({c,r,o:G.clubs[r[2]],gap:G.clubs[r[2]].str-c.str})).sort((a,b)=>b.gap+b.r[0]*2-a.gap-a.r[0]*2)[0];
     if(top&&(top.gap>=7||top.r[0]-top.r[1]>=4))news(top.gap>=7?`爆冷！${top.c.name} ${top.r[0]}:${top.r[1]} 掀翻${top.o.name}。`:`${top.c.name} ${top.r[0]}:${top.r[1]} 大胜${top.o.name}。`,'','world');
-    if(G.week%5===0){const [a,b]=table(G.home);news(`${league(a).name}联赛：${a.name}以 ${a.pts} 分领先，${b.name}落后 ${a.pts-b.pts} 分。`,'','world')}
+    if(G.week%5===0){const [a,b]=table(G.home);news(`${divOf(a)}：${a.name}以 ${a.pts} 分领先，${b.name}落后 ${a.pts-b.pts} 分。`,'','world')}
   }
   if(G.week>=9&&rng()<.3){
-    const c=pick(near.filter(c=>table(c.lg).indexOf(c)>=8)),ours=c&&G.clients.find(p=>p.club===c.id);
+    const c=pick(near.filter(c=>table(c.lg,c.tier).indexOf(c)>=8)),ours=c&&G.clients.find(p=>p.club===c.id);
     if(c){const was=c.cname;c.cname=genName(c.lg,new Set());c.coach=pick(Object.keys(COACHES).filter(k=>k!==c.coach));c.style=pick(Object.keys(STYLES));
       news(`${c.name}解雇了${was}。新教练${c.cname}：${COACHES[c.coach].name}，主打${STYLES[c.style].name}。`,'',ours?'mine':'world')}
   }

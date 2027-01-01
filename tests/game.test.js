@@ -8,7 +8,7 @@ const seeded=s=>()=>(s=(s*16807)%2147483647)/2147483647;
 
 /* rules */
 rng=seeded(7);newGame();const A=G.clients[0];
-ok(G.clubs.length===120&&new Set(G.clubs.map(c=>c.name)).size===120&&A.home==='mys'&&A.suitors.length===1&&club(A).lg!==G.clubs[A.suitors[0]].lg&&G.prospects.length===2&&A.years===1,'a new agency: ten leagues of 12, one client at home with an offer from abroad, two names to look at');
+ok(G.clubs.length===240&&new Set(G.clubs.map(c=>c.name)).size===240&&A.home==='mys'&&A.suitors.length===1&&club(A).lg!==G.clubs[A.suitors[0]].lg&&G.prospects.length===2&&A.years===1,'a new agency: ten countries with two divisions of 12, one client at home with an offer from abroad, two names to look at');
 ok(G.fix.every(f=>f.length===WEEKS-LEAGUE_FROM+1&&f.every(r=>new Set(r.flat()).size===12)),'every club plays once a round, 22 rounds');
 {const p=G.prospects[0];p.trait='ball';p.est=[68,72];p.pot=70;G.energy=3;startTalk(p.id);const m=G.talk.mood;say('play');ok(G.talk.mood===m+18,'saying what he cares about wins him over');say('money');ok(G.talk.mood===m+6,'the wrong thing puts him off');say('money');ok(G.talk.left===1,'the same line twice does nothing');pledge('starter');pledge('raise');ok(G.talk.pledge==='starter','one promise only');
 const bar=signBar(p,8);ok(signBar(p,12)>bar&&signBar(p,5)<bar,'a bigger cut is harder to sell');G.talk.mood=bar;const r=askSign(8);ok(r.ok&&p.pledge.by===1+PLEDGES.starter.weeks&&G.clients.length===2&&!G.prospects.includes(p),'he signs, and the promise has a deadline')}
@@ -81,6 +81,21 @@ ok(e.pledge.by===4&&e.cool[5]===3&&e.signed===-6&&G.seen.photo===-4&&G.later[0].
 ok(verdict().grown===0,'growth is counted from the start of the season');
 const c0=club(a),names=()=>squad(c0).filter(x=>!x.mine).map(x=>x.name),s2=squad(c0);ok(s2.every(x=>x.age<=34)&&JSON.stringify(names())===JSON.stringify(names()),'the men at other clubs get older and are replaced');
 const n=G.clients.length;release(a.id);ok(G.clients.length===n-1,'a client can be let go')}
+/* two divisions */
+{rng=seeded(21);newGame('mys');G.open=['mys'];const two=(l,t)=>G.clubs.filter(c=>c.lg===l&&c.tier===t).length,all=()=>Object.keys(LEAGUES).every(l=>two(l,1)===12&&two(l,2)===12);
+ok(all()&&G.fix.length===20&&G.clubs.every(c=>divOf(c)&&(c.tier===1||c.str<=LEAGUES[c.lg].str[1]+2)),'every country has a second division of 12, and it is weaker');
+const top=table('mys',1),low=table('mys',2);[...top].forEach((c,i)=>{c.pts=60-i;c.pl=22});[...low].forEach((c,i)=>{c.pts=60-i;c.pl=22});
+const mk=(c,o)=>{const p=makePlayer(20,c.str,c.str+6);Object.assign(p,{club:c.id,years:3,rate:8,trust:60,wage:1,start:0,ovr0:p.ovr,trait:'ball',...o});G.clients.push(p);return p},a=mk(top[11],{}),b=mk(top[10],{exit:1}),d=mk(low[0],{}),e=mk(top[3],{});
+ok(going(top[11])==='down'&&going(top[9])===''&&going(low[1])==='up'&&going(low[2])===''&&risky(top[8])&&!risky(top[7])&&!risky(low[11]),'the last two go down, the first two come up, the last four are in danger');
+G.week=26;G.over='season';const says=nextSeason();
+ok(all()&&top[11].tier===2&&top[10].tier===2&&low[0].tier===1&&low[1].tier===1&&top[9].tier===1&&G.fix.every(f=>f[0].flat().every(id=>G.clubs[id].tier===G.clubs[f[0][0][0]].tier)),'four clubs change places, and the new fixtures know it');
+ok(a.wage===.75&&b.wage===1&&a.trust===55&&d.trust===65&&e.trust===60&&says.some(x=>x.name===a.name&&/降级/.test(x.what))&&G.news.some(n=>/升上大马超级/.test(n.t)),'going down costs a man a quarter of his wage unless his contract lets him out');
+const buyer=top[0],v=value(b);b.role=a.role=2;ok(price(b,buyer).ask===Math.round(v*EXIT)&&price(a,buyer).ask===Math.round(value(a)*1.2*.8),'a club that went down sells for less, half the value with the way out');
+G.energy=9;const D0={id:e.id,club:top[9].id,fair:1,fairFee:10,risk:true},t={wage:1,fee:5,role:2,years:3,clause:0};ok(total(cost(D0,{...t,exit:1}))>total(cost(D0,t))&&liking(D0,{...t,exit:1})>liking(D0,t),'the way out costs something at a club in danger, and the player likes it');
+// a save from before: it gets its second divisions, with the rounds already gone
+newGame('mys');const old=JSON.parse(JSON.stringify(G));old.week=10;old.clubs=old.clubs.slice(0,120);old.clubs.forEach(c=>delete c.tier);old.fix=old.fix.slice(0,10);localStorage.setItem(KEY,JSON.stringify(old));const g=load();
+ok(g.clubs.length===240&&g.clubs.every((c,i)=>c.id===i&&c.tier&&c.style&&c.needs.length>=2)&&g.fix.length===20&&g.clubs.slice(120).every(c=>c.pl===5)&&new Set(g.clubs.map(c=>c.name)).size===240,'an older save gets its second divisions, with the rounds already gone played');
+G=g;G.inbox=[];ok(nextWeek()&&G.clubs[130].pl===6,'and plays on')}
 newGame('mys');
 const old=JSON.parse(JSON.stringify(G));for(const k of ['fac','scouts','pool','spent','season','base','past'])delete old[k];localStorage.setItem(KEY,JSON.stringify(old));const g=load();ok(g.scouts.length===1&&g.pool.length===3&&g.spent===0&&g.season===1&&g.base===20&&g.past.length===0,'a save from before the rooms still opens')}
 
