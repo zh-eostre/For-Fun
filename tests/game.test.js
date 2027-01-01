@@ -102,6 +102,7 @@ old.week=26;old.over='season';old.clubs.forEach(c=>c.pl=22);localStorage.setItem
 for(const k in CONT){const K=G[k];ok(K.teams.length===16&&K.groups.length===4&&new Set(K.groups.flat()).size===16&&Object.entries(CONT[k].from).every(([l,n])=>K.teams.filter(id=>G.clubs[id].lg===l).length===n)&&K.groups.every(g=>new Set(g.map(id=>G.clubs[id].lg)).size===4),k+': sixteen clubs, and no two from one country in a group')}
 ok(Object.keys(LEAGUES).every(l=>CONT[contOf(l)].from[l]),'every country plays in one of them');
 const all=[...CUP_WEEKS,...GROUP_WEEKS,...CONT_WEEKS];ok(new Set(all).size===all.length&&all.every(w=>w>=LEAGUE_FROM&&w<LEAGUE_FROM+ROUNDS),'never two cups in one week');
+ok(LEVELS.flatMap(x=>x[1]).sort().join()===Object.keys(LEAGUES).sort().join()&&LEVELS.every(([,a],i)=>!i||Math.min(...a.map(l=>LEAGUES[l].goal))>Math.max(...LEVELS[i-1][1].map(l=>LEAGUES[l].goal))),'every country is easy, normal or hard, and the harder ones ask for more');
 ok(Object.entries(LEAGUES).every(([l,x])=>CUP_PRIZE.at(-1)*x.goal<CONT[contOf(l)].prize.at(-1)),'no country pays more for its cup than its continent does');
 // a whole cup, group games checked by hand
 const A=G.asia;for(let i=0;i<3;i++)advance(A);
