@@ -87,24 +87,37 @@ ok(K.next.length===8&&K.bye.length===8&&new Set(all).size===24&&all.every(id=>id
 const p=G.clients[0],fans=new Set();let apps=0;G.money=500;p.trait='ball';p.club=K.bye[0];
 while(!G.over){G.inbox=[];p.trust=80;const wk=G.week,before=p.apps,was=JSON.parse(JSON.stringify(K)),rep=G.rep;nextWeek();
 if(CUP_WEEKS.includes(wk)){const t=K.played.at(-1);if(t.length!==was.next.length||t.some(([h,a,x,y,w,pens])=>w!==(x>y?h:x<y?a:w)||pens!==+(x===y)||![h,a].includes(w)))throw new Error('tie');if(p.apps-before===2)apps++}
-else if(p.apps-before>1)throw new Error('two games in week '+wk)}
+else if(p.apps-before>([...GROUP_WEEKS,...CONT_WEEKS].includes(wk)?2:1))throw new Error('two games in week '+wk)}
 ok(K.played.map(r=>r.length).join()==='8,8,4,2,1'&&K.won===K.played[4][0][4]&&Object.values(G.cups).every(c=>c.won!==null&&G.clubs[c.won].lg===Object.keys(G.cups).find(l=>G.cups[l]===c)),'five rounds and one winner in every country');
 ok(G.week===WEEKS&&G.clubs.every(c=>c.pl===ROUNDS)&&Object.values(G.play).every(P=>P.won!==null)&&G.clubs.filter(c=>going(c)==='up').length===20&&G.clubs.filter(c=>going(c)==='down').length===20,'cup and play-off games do not count in the table, and two go up and two down everywhere');
 ok(apps>0,'our man plays in the cup as well as the league');
 // a cup won: everyone there is glad, and it stays on his record
 rng=seeded(5);newGame('mys');const q=G.clients[0];for(let i=0;i<4;i++)advance(G.cups.mys);const [h]=G.cups.mys.next[0];q.club=h;q.trait='ball';q.trust=50;G.week=25;G.clubs[h].str=200;const rep=G.rep;playKnockouts();
 ok(G.cups.mys.won===h&&q.trust===56&&G.rep===rep+2&&honours(q).join()==='马来西亚杯'&&honours(q,1).length===1&&honours(q,2).length===0&&/赢得马来西亚杯/.test(q.log.at(-1)[1])&&G.news.some(n=>/夺冠/.test(n.t)&&n.kind==='good'),'a cup won: trust, fame and a line on his record');
-const old=JSON.parse(JSON.stringify(G));delete old.cups;delete old.play;delete old.euro;delete old.income.cup;old.week=17;localStorage.setItem(KEY,JSON.stringify(old));let g=load();ok(g.cups.eng.played.length===3&&g.cups.eng.next.length===2&&!g.play&&g.euro.played.length===2&&g.euro.next.length===2&&g.income.cup===0,'an older save joins the cups where they should be by now');
+const old=JSON.parse(JSON.stringify(G));delete old.cups;delete old.play;delete old.euro;delete old.asia;delete old.income.cup;old.week=17;localStorage.setItem(KEY,JSON.stringify(old));let g=load();ok(g.cups.eng.played.length===3&&g.cups.eng.next.length===2&&!g.play&&g.euro.days.length===3&&g.euro.played.length===1&&g.asia.next.length===2&&g.income.cup===0,'an older save joins the cups where they should be by now');
 old.week=26;old.over='season';old.clubs.forEach(c=>c.pl=22);localStorage.setItem(KEY,JSON.stringify(old));g=load();G=g;ok(Object.values(g.play).every(P=>P.won!==null)&&g.cups.eng.won!==null&&Array.isArray(nextSeason())&&G.week===1&&!G.play&&G.cups.eng.played.length===0&&G.euro.played.length===0,'and one whose season was over goes straight on to the next')}
-/* the European Cup, and prize money */
-{rng=seeded(9);newGame('eng');const E=G.euro;ok(E.teams.length===16&&new Set(E.teams).size===16&&E.next.length===8&&Object.entries(EURO).every(([l,n])=>E.teams.filter(id=>G.clubs[id].lg===l).length===n)&&E.teams.every(id=>G.clubs[id].tier===1),'sixteen clubs from six leagues');
-const p=G.clients[0],c=G.clubs[E.next[0][0]];Object.assign(p,{club:c.id,trait:'ball',trust:50,rate:10,role:3,inj:0});p.ovr=c.str+12;c.str=300;G.fix=G.fix.map(f=>f.map(()=>[]));
-let paid=0;for(const w of EURO_WEEKS){G.week=w;const m=G.money;for(let i=0;i<60;i++){const snap=JSON.stringify(E);playRound();if(p.last&&p.last.cup)break;Object.assign(E,JSON.parse(snap));p.log=[];p.trust=50}paid=r1(paid+G.money-m)}
-ok(E.won===c.id&&paid===12&&G.income.cup===12&&honours(p).join()==='欧冠'&&G.news.some(n=>/奖金 60 万，公司分到 6 万/.test(n.t)),'each round won pays him, and the agency its cut: '+paid);
-ok(CUP_WEEKS.every(w=>!EURO_WEEKS.includes(w)),'never two cups in one week');
-ok(Object.values(LEAGUES).every(l=>CUP_PRIZE.at(-1)*l.goal<EURO_PRIZE.at(-1)),'no country pays more for its cup than Europe does');
-p.trait='star';const inn=G.clubs[E.teams.find(id=>id!==c.id)],out=table('mys')[0],D={id:p.id,fair:1,fairFee:10,club:inn.id},T={wage:1,fee:5,role:2,years:3,clause:0};p.club=out.id;const withE=weigh(D,T).club;E.teams=E.teams.filter(id=>id!==inn.id);ok(withE>weigh(D,T).club,'a club in the European Cup draws the ambitious');
-for(const l in LEAGUES)for(const t of [1,2])table(l,t).forEach((c,i)=>{c.pts=i;c.pl=22});startPlay();for(const l in G.play){advance(G.play[l]);advance(G.play[l])}const best=euroTeams();G.week=WEEKS;G.over='season';nextSeason();ok(JSON.stringify(G.euro.teams)===JSON.stringify(best)&&G.income.cup===0,'next season the best of the last tables are in it')}
+/* the continents' cups, and prize money */
+{rng=seeded(9);newGame('eng');
+for(const k in CONT){const K=G[k];ok(K.teams.length===16&&K.groups.length===4&&new Set(K.groups.flat()).size===16&&Object.entries(CONT[k].from).every(([l,n])=>K.teams.filter(id=>G.clubs[id].lg===l).length===n)&&K.groups.every(g=>new Set(g.map(id=>G.clubs[id].lg)).size===4),k+': sixteen clubs, and no two from one country in a group')}
+ok(Object.keys(LEAGUES).every(l=>CONT[contOf(l)].from[l]),'every country plays in one of them');
+const all=[...CUP_WEEKS,...GROUP_WEEKS,...CONT_WEEKS];ok(new Set(all).size===all.length&&all.every(w=>w>=LEAGUE_FROM&&w<LEAGUE_FROM+ROUNDS),'never two cups in one week');
+ok(Object.entries(LEAGUES).every(([l,x])=>CUP_PRIZE.at(-1)*x.goal<CONT[contOf(l)].prize.at(-1)),'no country pays more for its cup than its continent does');
+// a whole cup, group games checked by hand
+const A=G.asia;for(let i=0;i<3;i++)advance(A);
+ok(A.days.length===3&&A.days.every(d=>new Set(d.flatMap(t=>[t[0],t[1]])).size===16)&&A.groups.every(g=>new Set(A.days.flat().filter(t=>g.includes(t[0])).map(t=>[t[0],t[1]].sort().join())).size===6)&&A.days.flat().every(([h,a,x,y,w])=>w===(x>y?h:x<y?a:null)),'everyone in a group meets once');
+const T=A.groups.map(g=>groupTable(A,g));ok(T.every(t=>t.every(r=>r.pl===3)&&t.reduce((s,r)=>s+r.gd,0)===0&&t[0].pts>=t[1].pts&&t[1].pts>=t[2].pts)&&T.flat().reduce((s,r)=>s+r.pts,0)===A.days.flat().reduce((s,t)=>s+(t[4]===null?2:3),0),'and the group tables add up');
+ok(A.next.length===4&&T.every(t=>A.next.flat().includes(t[0].id)&&A.next.flat().includes(t[1].id))&&A.next[0][0]===T[0][0].id&&A.next[0][1]===T[1][1].id&&A.next[1][1]===T[0][1].id,'two of each go on, and winners meet seconds');
+for(let i=0;i<3;i++)advance(A);ok(A.won!==null&&A.played.map(r=>r.length).join()==='4,2,1'&&!A.next.length,'then three rounds to a winner');
+// prize money all the way
+const E=G.euro,p=G.clients[0],c=G.clubs[E.next[0][0]];Object.assign(p,{club:c.id,trait:'ball',trust:50,rate:10,role:3,inj:0});p.ovr=c.str+12;c.str=300;G.fix=G.fix.map(f=>f.map(()=>[]));
+let paid=0;for(const w of [...GROUP_WEEKS,...CONT_WEEKS]){G.week=w;const m=G.money;for(let i=0;i<60;i++){const snap=JSON.stringify(E);playRound();if(p.last&&p.last.cup)break;Object.assign(E,JSON.parse(snap));p.log=[];p.trust=50}paid=r1(paid+G.money-m)}
+ok(E.won===c.id&&paid===12.5&&G.income.cup===12.5&&honours(p).join()==='欧冠'&&G.news.some(n=>/奖金 60 万，公司分到 6 万/.test(n.t))&&G.news.some(n=>/欧冠小组第 1，晋级八强/.test(n.t)),'each win pays him, and the agency its cut: '+paid);
+p.trait='star';const inn=G.clubs[E.teams.find(id=>id!==c.id)],D={id:p.id,fair:1,fairFee:10,club:inn.id},W={wage:1,fee:5,role:2,years:3,clause:0};p.club=table('mys',2)[0].id;const withE=weigh(D,W).club;E.teams=E.teams.filter(id=>id!==inn.id);ok(withE>weigh(D,W).club,'a club in the European Cup draws the ambitious');
+// a European Cup saved before there were groups
+const old=JSON.parse(JSON.stringify(G));delete old.asia;old.clubs.forEach(c=>c.str=Math.min(c.str,90));const ids=contTeams('euro'),r16=pairs(ids).map(([h,a])=>[h,a,1,0,h,0]),put=o=>{localStorage.setItem(KEY,JSON.stringify(o));return load()};
+old.week=12;old.over='';old.euro={teams:ids,bye:[],next:pairs(r16.map(t=>t[4])),played:[r16],won:null};let g=put(old);G=g;playKnockouts();ok(g.euro.played.length===0&&g.euro.next.length===4&&g.asia.days.length===3,'past its first round, it waits for the last eight');G.week=14;playKnockouts();ok(g.euro.played.length===1&&g.euro.next.length===2&&g.asia.played.length===1,'and is played on without groups');
+old.week=8;old.euro={teams:ids,bye:[],next:pairs(ids),played:[],won:null};g=put(old);ok(g.euro.days.length===1&&JSON.stringify(g.euro.teams)===JSON.stringify(ids)&&g.asia.days.length===1,'not yet begun, the same clubs go into groups');
+G=g;for(const l in LEAGUES)for(const t of [1,2])table(l,t).forEach((c,i)=>{c.pts=i;c.pl=22});startPlay();for(const l in G.play){advance(G.play[l]);advance(G.play[l])}const be=contTeams('euro'),ba=contTeams('asia');G.week=WEEKS;G.over='season';nextSeason();ok(JSON.stringify(G.euro.teams)===JSON.stringify(be)&&JSON.stringify(G.asia.teams)===JSON.stringify(ba)&&G.income.cup===0&&!G.euro.days.length,'next season the best of the last tables are in them')}
 /* two divisions */
 {rng=seeded(21);newGame('mys');G.open=['mys'];const two=(l,t)=>G.clubs.filter(c=>c.lg===l&&c.tier===t).length,all=()=>Object.keys(LEAGUES).every(l=>two(l,1)===12&&two(l,2)===12);
 ok(all()&&G.fix.length===20&&G.clubs.every(c=>divOf(c)&&(c.tier===1||c.str<=LEAGUES[c.lg].str[1]+2)),'every country has a second division of 12, and it is weaker');
@@ -181,7 +194,7 @@ function season(seed,kind,home,plan={}){
 {const el={addEventListener(){},dataset:{},classList:{},focus(){}},draw=(n,h)=>{if(/undefined|NaN|\\[object/.test(h))throw new Error(n+': '+h.match(/.{60}(undefined|NaN|\\[object).{40}/s))};
 globalThis.document={querySelector:s=>s==='#feel'||s==='.chat'?null:el,activeElement:null};globalThis.window={scrollTo(){}};
 loadPage();
-const see=()=>{ACT.tab('clubs');for(const t of ['1','2','cup','euro']){ACT.tier(t);draw('clubs '+t,vMain())}for(const t of ['mine','find','rooms','news','clubs']){ACT.tab(t);for(const p of G.clients){ui('open='+p.id);draw(t,vMain())}}
+const see=()=>{ACT.tab('clubs');{const E=G.euro;G.euro={...E,groups:null,days:[]};draw('no groups',vCont('euro',''));G.euro=E}for(const t of ['1','2','cup','euro','asia']){ACT.tier(t);draw('clubs '+t,vMain())}for(const t of ['mine','find','rooms','news','clubs']){ACT.tab(t);for(const p of G.clients){ui('open='+p.id);draw(t,vMain())}}
   for(const p of [...G.clients,...G.prospects.slice(0,2)])draw('player',vPlayer(p));for(const c of [pick(G.clubs),...G.clients.map(club)])draw('club',vClub(c))};
 for(let i=0;i<2e6;i+=977)draw('face '+i,face(i,'#2c5f4a',i%2?'coach':false,'mys'));
 let deals=0,talks=0;draw('home',vHome());draw('pick',vPick());

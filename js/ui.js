@@ -25,20 +25,30 @@ const vNext=()=>{const l=nextOpen();return l?`<div class="next-up">${flag(l)}<b>
 // where a club is going: in the table now, or last summer
 const MOVE={up:'升级',down:'降级',play:'附加赛'},zone=c=>c.pl>=11&&going(c)?`<em class="zone ${going(c)}">${MOVE[going(c)]}区</em>`:'',came=c=>c.fate?`<em class="zone ${c.fate}">上季${MOVE[c.fate]}</em>`:'';
 // the knock-outs a club may be in: [name, the competition, its rounds, their weeks]
-const comps=c=>[[cupName(c.lg),G.cups[c.lg],CUP_ROUNDS,CUP_WEEKS],...inEuro(c)?[['欧冠',G.euro,EURO_ROUNDS,EURO_WEEKS]]:[]];
+const comps=c=>[[cupName(c.lg),G.cups[c.lg],CUP_ROUNDS,CUP_WEEKS],...inCont(c)?[[CONT[contOf(c.lg)].name,G[contOf(c.lg)],CONT_ROUNDS,CONT_WEEKS]]:[]];
 // the rounds it has still to play, from the last eight on
 const cupLeft=c=>comps(c).filter(([,K,R])=>K.next.length&&K.next.length<=4&&K.next.flat().includes(c.id)).map(([name,K,R,W])=>['gold',`${name}${R[K.played.length]}，第 ${W[K.played.length]} 周`]);
 // how each is going for it, as facts
 const cupFacts=c=>comps(c).map(([name,K,R,W])=>{
   const n=K.played.length,tie=K.next.find(x=>x.includes(c.id));
   if(K.won===c.id)return [name,'冠军','','word good'];
-  if(tie)return [name,R[n],`第 ${W[n]} 周对${G.clubs[tie[0]===c.id?tie[1]:tie[0]].name}`,'word'];
-  return K.bye.includes(c.id)?[name,R[1],`第 ${W[1]} 周`,'word']:[name,'出局',R[K.played.findLastIndex(r=>r.some(t=>t[0]===c.id||t[1]===c.id))],'word'];
+  const g=inGroups(K)&&K.groups.find(g=>g.includes(c.id));
+  if(tie)return [name,g?`小组第 ${groupTable(K,g).findIndex(r=>r.id===c.id)+1}`:R[n],`第 ${g?GROUP_WEEKS[K.days.length]:W[n]} 周对${G.clubs[tie[0]===c.id?tie[1]:tie[0]].name}`,'word'];
+  return K.bye.includes(c.id)?[name,R[1],`第 ${W[1]} 周`,'word']:[name,'出局',R[K.played.findLastIndex(r=>r.some(t=>t[0]===c.id||t[1]===c.id))]||'小组赛','word'];
 });
 const prizes=(R,P,x=1)=>facts([...R.map((n,i)=>[n,unit(r1(P[i]*x))]),['公司分到','按抽成','','word']],'sm');
 // a round of ties, played or still to come; the winner in bold
-const vTies=list=>`<ul class="ties page-w">${list.map(([h,a,x,y,w,pens])=>{const side=id=>{const c=G.clubs[id];return `<span class="${w===id?'win':w===undefined?'':'out'} ${G.clients.some(p=>p.club===id)?'ours':''}">${link('club',id,c.name)}<small>${divOf(c)}</small></span>`};return `<li>${side(h)}<b>${w===undefined?'对':`${x}:${y}`}${pens?'<small>点球</small>':''}</b>${side(a)}</li>`}).join('')}</ul>`;
+const vTies=list=>`<ul class="ties page-w">${list.map(([h,a,x,y,w,pens])=>{const side=id=>{const c=G.clubs[id];return `<span class="${w===id?'win':w==null?'':'out'} ${G.clients.some(p=>p.club===id)?'ours':''}">${link('club',id,c.name)}<small>${divOf(c)}</small></span>`};return `<li>${side(h)}<b>${w===undefined?'对':`${x}:${y}`}${pens?'<small>点球</small>':''}</b>${side(a)}</li>`}).join('')}</ul>`;
 const vRounds=(K,names,weeks)=>`${K.next.length?`<h3>${names[K.played.length]}<small>第 ${weeks[K.played.length]} 周</small></h3>${vTies(K.next)}`:''}${K.played.map((r,i)=>`<h3>${names[i]}</h3>${vTies(r)}`).reverse().join('')}`;
+// a continent's cup: the knock-outs, the groups, the group games
+const GROUP_NAMES='ABCD',dayName=i=>`小组赛第 ${i+1} 轮`;
+function vCont(k,seg){
+  const C=CONT[k],K=G[k],on=inGroups(K);
+  return `<h2>${C.name}<small>${Object.keys(C.from).length} 国 16 队，小组前 2 名进八强，之后单场淘汰</small></h2>${seg}${facts([K.won!==null&&['冠军',G.clubs[K.won].name,'','word'],...Object.entries(C.from).map(([l,n])=>[LEAGUES[l].div[0],unit(n,'队')])],'sm')}
+    <h3>球员奖金</h3>${prizes(['小组赢一场',...CONT_ROUNDS],C.prize)}${on?'':vRounds(K,CONT_ROUNDS,CONT_WEEKS)}
+    ${K.groups?`<h3>小组积分</h3><div class="groups">${K.groups.map((g,i)=>`<div class="page-w"><table><thead><tr><th>${GROUP_NAMES[i]} 组</th><th>场</th><th>净胜球</th><th>积分</th></tr></thead><tbody>${groupTable(K,g).map((r,n)=>{const c=G.clubs[r.id];return `<tr class="${r.pl&&n<2?'up':''} ${G.clients.some(p=>p.club===r.id)?'ours':''}"><th scope="row">${flag(c.lg)}${link('club',r.id,c.name)}</th><td class="n">${r.pl}</td><td class="n">${plus(r.gd)}</td><td class="n">${r.pts}</td></tr>`}).join('')}</tbody></table></div>`).join('')}</div>`:''}
+    ${on?`<h3>${dayName(K.days.length)}<small>第 ${GROUP_WEEKS[K.days.length]} 周</small></h3>${vTies(K.next)}`:''}${K.days.map((d,i)=>`<h3>${dayName(i)}</h3>${vTies(d)}`).reverse().join('')}`;
+}
 // a club in a list: flag, name, division
 const named=c=>`${flag(c.lg)}${link('club',c.id,c.name)}<small class="lv">${divOf(c)}</small>`;
 const short=n=>n.split('·').at(-1),unit=(n,u='万')=>`${n}<em>${u}</em>`;
@@ -67,7 +77,7 @@ function vInbox(){
     return `<section class="mail night"><div class="who">${p?pface(p):''}<p>${e.t}</p></div><div class="row">${EVENTS[e.k].o.map((o,j)=>btn('answer',i+','+j,o[0])).join('')}</div></section>`}).join('');
 }
 function lastFact(p){
-  const l=p.last;if(!l||G.week<=LEAGUE_FROM)return ['上一场','—'];const cup=l.cup?l.cup.startsWith('欧冠')?'欧冠 ':'杯赛 ':'';
+  const l=p.last;if(!l||G.week<=LEAGUE_FROM)return ['上一场','—'];const cup=l.cup?/^[欧亚]冠/.test(l.cup)?l.cup.slice(0,2)+' ':'杯赛 ':'';
   return l.inj?['上一场','伤',p.inj?`还有 ${p.inj} 周`:'已恢复','bad']:l.bench?['上一场','—','没上场','bad']:['上一场',l.n.toFixed(1),`${cup}${l.f}:${l.a}${l.g?`，${l.g} 球`:''}`,l.n>=7.5?'good':l.n<6?'bad':''];
 }
 function vSlot(p){
@@ -168,14 +178,13 @@ function vNews(){
 // every client side by side, once there is something to compare
 const vTable=()=>G.clients.length<2?'':`<h2 class="gap">全部球员</h2><div class="wide page-w"><table><thead><tr><th>球员</th><th>能力</th><th>状态</th><th>本季</th><th>周薪</th><th>行情</th><th>合同</th><th>信任</th></tr></thead><tbody>${G.clients.map(p=>`<tr><th scope="row">${flag(p.home)}${link('player',p.id,p.name)}</th><td class="n">${Math.floor(p.ovr)} ${diff(Math.floor(p.ovr)-Math.floor(p.ovr0))}</td><td class="n">${p.form.toFixed(1)} ${diff(moved(p))}</td><td>${p.apps} 场 ${p.goals} 球</td><td class="n ${p.wage<fairWage(p)*.85?'bad':''}">${p.wage}</td><td class="n">${fairWage(p)}</td><td class="${p.years<=1?'bad':''}">${p.years} 年</td><td class="n ${p.trust<35?'bad':''}">${p.trust}</td></tr>`).join('')}</tbody></table></div>`;
 function vClubs(){
-  const seg=`<div class="seg tiers" role="group" aria-label="级别">${[[1,'顶级联赛'],[2,'次级联赛'],['cup','杯赛'],['euro','欧冠']].map(([n,t])=>`<button data-act="tier" data-arg="${n}" aria-pressed="${tier===n}">${t}</button>`).join('')}</div>`;
-  if(tier==='euro')return `<h2>欧冠<small>6 国 16 队，单场淘汰，赢一轮球员拿一次奖金</small></h2>${seg}${facts([G.euro.won!==null&&['冠军',G.clubs[G.euro.won].name,'','word'],...Object.entries(EURO).map(([l,n])=>[LEAGUES[l].div[0],unit(n,'队')])],'sm')}
-    <h3>球员奖金</h3>${prizes(EURO_ROUNDS,EURO_PRIZE)}${vRounds(G.euro,EURO_ROUNDS,EURO_WEEKS)}`;
+  const seg=`<div class="seg tiers" role="group" aria-label="级别">${[[1,'顶级'],[2,'次级'],['cup','杯赛'],['euro','欧冠'],['asia','亚冠']].map(([n,t])=>`<button data-act="tier" data-arg="${n}" aria-pressed="${tier===n}">${t}</button>`).join('')}</div>`;
+  if(CONT[tier])return vCont(tier,seg);
   if(tier==='cup')return `<h2>十国杯赛</h2>${seg}<div class="chips">${Object.entries(LEAGUES).map(([k,l])=>`<button data-act="lg" data-arg="${k}" aria-pressed="${k===lg}">${flag(k)}${l.name}</button>`).join('')}</div>
     <h2>${cupName(lg)}<small>24 队，单场淘汰，最强 8 队从${CUP_ROUNDS[1]}开始踢</small></h2><h3>球员奖金</h3>${prizes(CUP_ROUNDS,CUP_PRIZE,LEAGUES[lg].goal)}${G.cups[lg].won===null?'':facts([['冠军',G.clubs[G.cups[lg].won].name,'','word']])}${vRounds(G.cups[lg],CUP_ROUNDS,CUP_WEEKS)}`;
   const all=tier===2?TIER2:LEAGUES,L=all[lg],bar=(v,top,t)=>`<td class="n">${t}<i class="mini" style="width:${Math.round(v/top*100)}%"></i></td>`;
   return `<h2>十国联赛</h2>${vNext()}${seg}<div class="wide page-w"><table class="lgs"><thead><tr><th>联赛</th><th>实力</th><th>薪水</th><th>代理费</th><th>年轻人</th><th>成长速度</th></tr></thead><tbody>${Object.entries(all).map(([k,l])=>`<tr class="${k===lg?'on':''}"><th scope="row">${flag(k)}<button data-act="lg" data-arg="${k}" aria-pressed="${k===lg}">${l.div[tier-1]}</button>${isOpen(k)?'':`<small>名气 ${openAt(k)}</small>`}</th><td class="n">${l.str[1]}–${l.str[0]}</td>${bar(l.pay,2,Math.round(l.pay*100)+'%')}${bar(l.fee,1.4,Math.round(l.fee*100)+'%')}<td>${five(youth(l))}</td><td class="n">${pace(l.coach)}</td></tr>`).join('')}</tbody></table></div>
-  ${[lg].map(d=>`<h2>${L.div[tier-1]}<small>${tier===1?`${EURO[lg]?`前 ${EURO[lg]} 名下季踢欧冠，`:''}最后 ${MOVERS} 名降到${L.div[1]}`:`第 1 名升上${L.div[0]}，第 2–5 名踢附加赛，赢家也升级`}</small></h2>${tier===2&&G.play?vRounds(G.play[lg],PLAY_ROUNDS,[LEAGUE_FROM+ROUNDS,WEEKS]):''}${facts([['劳工证能力',L.permit||'—'],['夏窗',unit(4+(L.late||0),'周')],['冬窗',unit(3+(L.late||0),'周')],['舞台',plus(L.fame||0)],['转会预算',plus(Math.round(L.buy*100),'%')],['开通名气',isOpen(lg)?'已开通':openAt(lg),'',isOpen(lg)?'word':'']])}<div class="wide page-w"><table><thead><tr><th>球会</th><th>积分</th><th>实力</th><th>缺</th><th>交情</th><th>老板</th></tr></thead><tbody>${table(d,tier).map((c,i)=>`<tr class="${going(c)||(tier===1&&c.pl&&i<EURO[d]?'euro':'')}"><th scope="row"><i class="dot" style="background:${c.color}"></i>${link('club',c.id,c.name)}${came(c)}</th><td class="n">${c.pts}</td><td class="n">${c.str}</td><td>${c.needs.map(x=>POS[x]).join('、')||'不缺人'}</td><td class="n">${c.rel}</td><td>${c.known?BOSSES[c.boss].name:btn('ask',c.id,'打听','ghost')}</td></tr>`).join('')}</tbody></table></div>`).join('')}`;
+  ${[lg].map(d=>`<h2>${L.div[tier-1]}<small>${tier===1?`前 ${CONT[contOf(lg)].from[lg]} 名下季踢${CONT[contOf(lg)].name}，最后 ${MOVERS} 名降到${L.div[1]}`:`第 1 名升上${L.div[0]}，第 2–5 名踢附加赛，赢家也升级`}</small></h2>${tier===2&&G.play?vRounds(G.play[lg],PLAY_ROUNDS,[LEAGUE_FROM+ROUNDS,WEEKS]):''}${facts([['劳工证能力',L.permit||'—'],['夏窗',unit(4+(L.late||0),'周')],['冬窗',unit(3+(L.late||0),'周')],['舞台',plus(L.fame||0)],['转会预算',plus(Math.round(L.buy*100),'%')],['开通名气',isOpen(lg)?'已开通':openAt(lg),'',isOpen(lg)?'word':'']])}<div class="wide page-w"><table><thead><tr><th>球会</th><th>积分</th><th>实力</th><th>缺</th><th>交情</th><th>老板</th></tr></thead><tbody>${table(d,tier).map((c,i)=>`<tr class="${going(c)||(tier===1&&c.pl&&i<CONT[contOf(d)].from[d]?'euro':'')}"><th scope="row"><i class="dot" style="background:${c.color}"></i>${link('club',c.id,c.name)}${came(c)}</th><td class="n">${c.pts}</td><td class="n">${c.str}</td><td>${c.needs.map(x=>POS[x]).join('、')||'不缺人'}</td><td class="n">${c.rel}</td><td>${c.known?BOSSES[c.boss].name:btn('ask',c.id,'打听','ghost')}</td></tr>`).join('')}</tbody></table></div>`).join('')}`;
 }
 function vMain(){
   const news=tab==='news'?0:fresh(),T={mine:['球员',`${G.clients.length}/${maxClients()}`],find:['球探',G.prospects.length||''],rooms:['设施',''],news:['新闻',news||''],clubs:['联赛','']};
@@ -269,7 +278,7 @@ function vOver(){
     <div class="row">${b?'':btn('next','',`进入第 ${G.season+1} 季`,'main')}${btn('new','','重新开始',b?'main':'ghost')}</div>
     ${G.clients.length?`<div class="album">${G.clients.map(p=>`<div>${sticker(p)}<small>身价 ${p.start} → ${value(p)} 万</small><small>${p.apps} 场 ${p.goals} 球</small><small>信任 ${p.trust}</small>${honours(p,G.season).map(n=>`<small class="good">${n}冠军</small>`).join('')}${!b&&going(club(p))?`<small class="${going(club(p))==='down'?'bad':'good'}">球会${MOVE[going(club(p))]}</small>`:''}${b?'':p.age+1>=RETIRE?`<small class="bad">${p.age+1} 岁，退役</small>`:p.years<=1?'<small class="bad">合同到期</small>':`<small>合同剩 ${p.years-1} 年</small>`}</div>`).join('')}</div>`:''}
     <dl class="facts"><div><dt>公司资金</dt><dd>${unit(G.money)}</dd></div><div><dt>代理费收入</dt><dd>${unit(G.income.deal)}</dd></div><div><dt>抽成收入</dt><dd>${unit(G.income.cut)}</dd></div><div><dt>杯赛奖金</dt><dd>${unit(G.income.cup)}</dd></div><div><dt>设施投资</dt><dd>${unit(G.spent)}</dd></div><div><dt>名气</dt><dd>${Math.floor(G.rep)}</dd></div><div><dt>球员身价涨了</dt><dd>${unit(v.grown)}</dd></div></dl>
-    ${b?'':`<h2>各国联赛</h2>${facts([['欧冠冠军',G.clubs[G.euro.won].name,'','word']])}<div class="wide page-w"><table class="result"><thead><tr><th>国家</th><th>冠军</th><th>杯赛</th><th>升级</th><th>降级</th></tr></thead><tbody>${Object.entries(LEAGUES).map(([k,l])=>{const two=a=>a.map(c=>`<span>${c.name}</span>`).join('');return `<tr><th scope="row">${flag(k)}${l.name}</th><td><span>${table(k)[0].name}</span></td><td><span>${G.clubs[G.cups[k].won].name}</span></td><td class="good">${two(table(k,2).filter(c=>going(c)==='up'))}</td><td class="bad">${two(table(k).slice(-MOVERS))}</td></tr>`}).join('')}</tbody></table></div>`}
+    ${b?'':`<h2>各国联赛</h2>${facts(Object.keys(CONT).map(k=>[CONT[k].name+'冠军',G.clubs[G[k].won].name,'','word']),'sm')}<div class="wide page-w"><table class="result"><thead><tr><th>国家</th><th>冠军</th><th>杯赛</th><th>升级</th><th>降级</th></tr></thead><tbody>${Object.entries(LEAGUES).map(([k,l])=>{const two=a=>a.map(c=>`<span>${c.name}</span>`).join('');return `<tr><th scope="row">${flag(k)}${l.name}</th><td><span>${table(k)[0].name}</span></td><td><span>${G.clubs[G.cups[k].won].name}</span></td><td class="good">${two(table(k,2).filter(c=>going(c)==='up'))}</td><td class="bad">${two(table(k).slice(-MOVERS))}</td></tr>`}).join('')}</tbody></table></div>`}
     ${G.past.length?`<h2>历年成绩</h2><div class="wide page-w"><table><thead><tr><th>赛季</th><th>总分</th><th>称号</th><th>赚了</th><th>名气</th><th>球员</th></tr></thead><tbody>${G.past.map(x=>`<tr><th scope="row">第 ${x.season} 季</th><td class="n">${x.score}</td><td>${x.title}</td><td class="n">${plus(x.money)}</td><td class="n">${x.rep}</td><td class="n">${x.n}</td></tr>`).join('')}</tbody></table></div>`:''}
     </div>`;
 }
