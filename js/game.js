@@ -59,7 +59,9 @@ const value=p=>Math.max(5,Math.round((level(p)-35)**2/6*(p.age<=23?1.3:p.age<=30
 const TIER2=Object.fromEntries(Object.entries(LEAGUES).map(([k,L])=>[k,{...L,str:[L.str[1]+2,L.str[1]-9],pay:r2(L.pay*.65),buy:r2(L.buy-.05),young:r1(Math.min(.7,L.young+.3)),fame:(L.fame||0)-4,boss:['tight','tight','blunt','youth']}]));
 const league=c=>(c.tier===2?TIER2:LEAGUES)[c.lg],divOf=c=>LEAGUES[c.lg].div[c.tier-1];
 // what a player like him earns at a club (his own, unless another is given), and the agent's usual fee there
-const fairWage=(p,c=club(p))=>r2(.25*Math.exp((level(p)-55)/9)*league(c).pay),fairFee=(w,c)=>Math.max(2,r1(w*10*league(c).fee));
+// lift: how many points a league has gained or lost since the first season; its wages follow
+const PER_POINT=.04,lift=l=>G.lift&&G.lift[l]||0,payOf=c=>league(c).pay*(1+PER_POINT*lift(c.lg));
+const fairWage=(p,c=club(p))=>r2(.25*Math.exp((level(p)-55)/9)*payOf(c)),fairFee=(w,c)=>Math.max(2,r1(w*10*league(c).fee));
 // where he'd stand in a club's squad on ability alone, against the men who play his position: 0 bench .. 3 key man
 const lineOf=(c,pos)=>c.str+c.line[pos];
 // how well a club's way of playing suits him, -1 to 1
@@ -135,6 +137,7 @@ function dress(g){
   // from before the cups: the rounds already gone are played out, and so are the play-offs of a season that is over
   for(const e of g.inbox)if(e.k==='poach')for(const p of g.clients)if(p.id===e.id&&!p.rival)p.rival={by:RIVALS[0],rate:5,n:LURE};  // from before rivals took their time
   if(g.deal&&g.deal.end==='broken')g.deal=null;  // talks no longer break down
+  g.lift=g.lift||{};g.swing=g.swing||{};
   const was=G,over=g.over==='season',gone=w=>w<g.week||over;G=g;
   if(!g.firms){g.firms=makeFirms();g.place=g.place0=place()}
   if(!g.cups){
@@ -188,7 +191,7 @@ const risky=c=>c.tier===1&&(c.pl>=6?table(c.lg):table(c.lg).sort((a,b)=>b.str-a.
 
 /* ---------- finding players ---------- */
 const scoutCost=(k,lg)=>SCOUTS[k].cost+(lg===G.home?0:1);
-const baseOf=lg=>Math.round(50+(LEAGUES[lg].str[1]-50)*.5);
+const baseOf=lg=>Math.round(50+(LEAGUES[lg].str[1]+lift(lg)-50)*.5);
 function find(k,n=2,lg=G.home,{pos='',eye=0}={}){
   const s=SCOUTS[k],L=LEAGUES[lg],base=baseOf(lg),blur=Math.max(2,s.blur-eye),got=[];
   const roll=()=>{const ovr=base+ri(...s.ovr),age=ri(...s.age),room=ri(...s.room)+(age<25?Math.round((L.coach-1)*8):0);return makePlayer(age,ovr,age<30?Math.min(92,ovr+room):ovr,G.clubs.filter(c=>c.lg===lg),pos)};
@@ -653,14 +656,27 @@ function ride(p){
   const down=c.fate==='down',hurt=down?p.trait==='star'?-10:-5:5,cut=down&&!p.exit&&p.years>1;addTrust(p,hurt);if(!down)addRep(1);if(cut)p.wage=r2(p.wage*DROP_PAY);
   return {name:p.name,what:`${c.name}${down?'降级':'升级'}${cut?'，降薪 25%':down&&p.exit?'，可低价离队':''}`,wage:p.years>1?p.wage:0,trust:hurt};
 }
+// a league whose clubs went further in Europe or Asia than their strength promised gets better, and the other way round
+// EXPECTED: knock-out rounds reached, strongest club first, as 400 played-out cups averaged
+const MAX_LIFT=6,SWAY=1.5,EXPECTED={euro:[1.9,1.7,1.5,1.3,1.2,1.1,1,.9,.9,.8,.7,.7,.5,.4,.3,.1],asia:[2.4,2.1,1.7,1.6,1.5,1.3,1.2,.9,.7,.5,.5,.2,.2,.1,.1,0]};
+function tides(){
+  G.swing={};
+  for(const k in CONT){
+    const K=G[k],far=id=>K.played.reduce((n,r)=>n+(r.some(t=>t[4]===id)?1:0),K.played[0]&&K.played[0].some(t=>t[0]===id||t[1]===id)?1:0),order=[...K.teams].sort((a,b)=>G.clubs[b].str-G.clubs[a].str);
+    for(const l in CONT[k].from){
+      const a=order.map((id,i)=>[id,far(id)-(EXPECTED[k][i]||0)]).filter(([id])=>G.clubs[id].lg===l),x=lift(l),over=a.reduce((s,y)=>s+y[1],0)/(a.length||1);
+      const n=clamp(x+clamp(Math.round(over*SWAY-x*.2+rng()*2-1),-2,2),-MAX_LIFT,MAX_LIFT);G.swing[l]=n-x;G.lift[l]=n;
+    }
+  }
+}
 // closes the books and opens the next season. returns what happened to your men over the summer
 function nextSeason(){
   if(G.over!=='season')return null;
   const v=verdict(),said=[],end=G.week,back=x=>x-end;
   G.past.push({season:G.season,score:v.score,title:v.title,money:r1(worth()-G.base),rep:Math.floor(G.rep),n:G.clients.length,place:place()});
-  const euro=contTeams('euro'),asia=contTeams('asia'),moves=upAndDown();
+  const euro=contTeams('euro'),asia=contTeams('asia');tides();const moves=upAndDown();
   for(const c of G.clubs){
-    const [top,low]=league(c).str;c.str=clamp(c.str+ri(-2,2),low-1,top+1);for(const k in c.line)c.line[k]=clamp(c.line[k]+ri(-2,2),-4,4);
+    const [top,low]=league(c).str;c.str=clamp(c.str+ri(-2,2)+G.swing[c.lg],low-1+lift(c.lg),top+1+lift(c.lg));for(const k in c.line)c.line[k]=clamp(c.line[k]+ri(-2,2),-4,4);
     if(rng()<.25){c.cname=genName(c.lg,new Set());c.coach=pick(Object.keys(COACHES));c.style=pick(Object.keys(STYLES))}
     Object.assign(c,{pts:0,gf:0,ga:0,pl:0,hot:undefined});
   }
@@ -683,6 +699,7 @@ function nextSeason(){
   G.place=G.place0=place();
   G.season++;G.base=worth();G.fix=allFixtures();G.cups=makeCups();G.euro=makeCont('euro',euro);G.asia=makeCont('asia',asia);G.play=null;rollNeeds();fillPool(G);for(const k of ['youth','lower'])find(k,1);askAround();
   for(const x of said)news(`${x.name}：${x.what}${x.wage?`，周薪 ${x.wage} 万`:''}。`);
+  const swung=Object.entries(G.swing).filter(x=>x[1]);if(swung.length)news(`联赛实力：${swung.map(([l,n])=>`${LEAGUES[l].name} ${n>0?'+':'−'}${Math.abs(n)}`).join('，')}。`,'','world');
   for(const t of moves)news(t,'','world');
   news(`第 ${G.season} 季开始了。夏季转会窗开到第 ${WINDOWS[0][1]} 周。`,'','world');
   return said;

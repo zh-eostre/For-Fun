@@ -168,6 +168,15 @@ for(const l in LEAGUES){rng=seeded(7);newGame(l);if(place()!==10||G.place!==10||
 G.prospects=[{...makePlayer(20,60,70),gone:1}];const sum=()=>G.firms.reduce((s,f)=>s+f.own,0),was=sum();nextWeek();ok(sum()>was,'so does who signs the one you let go by');
 G.rep=100;G.clients=[{...p,ovr:99,pot:99,rival:null,trust:90}];G.news=[];G.place=10;ranking();ok(place()<10&&G.place===place()&&/升到第/.test(G.news[0].t),'passing others is news');const top=G.place;G.rep=0;G.clients=[];ranking();ok(G.place>top&&/掉到第/.test(G.news[0].t),'so is falling back');G.news=[];ranking();ok(!G.news.length,'standing still is not');
 const old=JSON.parse(JSON.stringify(G));delete old.firms;delete old.place;const o=dress(old);ok(o.firms.length===9&&o.place>=1&&o.place0===o.place,'an older save gets its rivals')}
+/* leagues rise and fall */
+{rng=seeded(11);newGame('mys');ok(Object.keys(LEAGUES).every(l=>lift(l)===0),'every league starts where it always was');
+// eight clubs reach the quarter-finals and the first of each pair always wins
+for(const [k,first,out] of [['asia','mys',''],['euro','ita','eng']]){const K=G[k],lgOf=id=>G.clubs[id].lg,a=K.teams.filter(id=>lgOf(id)===first),b=K.teams.filter(id=>lgOf(id)!==first&&lgOf(id)!==out),q=[...a,...b].slice(0,8);K.played=[[0,1,2,3].map(n=>[q[n],q[7-n],1,0,q[n],0]),[[q[0],q[3],1,0,q[0],0],[q[1],q[2],1,0,q[1],0]],[[q[0],q[1],1,0,q[0],0]]];K.won=q[0]}
+rng=()=>.5;tides();ok(lift('mys')>0&&lift('eng')<0&&G.swing.mys===lift('mys'),'going further than anyone thought lifts a league, '+lift('mys')+', falling short sinks it, '+lift('eng'));
+const c=G.clubs.find(c=>c.lg==='mys'),p=makePlayer(25,60,60);G.lift.mys=0;const w=fairWage(p,c),b=baseOf('mys');G.lift.mys=5;ok(Math.abs(fairWage(p,c)/w-1.2)<.05&&baseOf('mys')>b,'its wages and its young players follow');
+G.lift.mys=MAX_LIFT;G.lift.eng=-MAX_LIFT;for(let i=0;i<5;i++)tides();ok(Object.values(G.lift).every(x=>Math.abs(x)<=MAX_LIFT),'there is a limit');
+const old=JSON.parse(JSON.stringify(G));delete old.lift;delete old.swing;ok(dress(old).lift&&lift('zzz')===0,'an older save starts level')}
+{rng=seeded(5);newGame('ger');const was=G.clubs.map(c=>c.str);while(!G.over){G.inbox=[];G.money=500;nextWeek()}G.clients=[];nextSeason();const l=Object.keys(G.swing).find(l=>G.swing[l]),cs=G.clubs.filter(c=>c.lg===l&&!c.fate),mean=cs.reduce((s,c)=>s+c.str-was[c.id],0)/cs.length;ok(l&&Math.sign(mean)===Math.sign(G.swing[l])&&G.news.some(n=>n.t.startsWith('联赛实力')),'the clubs move with their league, and the paper says so')}
 /* bonds */
 {rng=seeded(4);newGame('eng');const p=G.clients[0];p.trust=60;ok(bond(p)===0&&line(p)===safe(),'a new man is a stranger');const s0=stays(p);
 tie(p,'x',3);tie(p,'x',4);ok(bond(p)===2&&line(p)===safe()-8&&stays(p)===s0+12&&/朋友/.test(G.news[0].t),'what you share makes him harder to lure away, and the paper notices');
