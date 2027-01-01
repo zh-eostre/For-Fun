@@ -66,6 +66,9 @@ nav{display:flex;gap:6px;margin-bottom:18px}nav button{background:#ffffff1f;colo
 .mail{background:var(--night);border-left:6px solid var(--yellow);border-radius:10px;padding:18px 20px;margin-bottom:18px}.mail .who{font-size:17px}.mail .face,.who .face{width:72px;height:72px;border-radius:8px;background:#ffffff1f;flex:none}.page-w .who .face{background:#dfe9e2}.who{display:flex;gap:14px;align-items:center}
 .mail.done{display:flex;justify-content:space-between;align-items:center;gap:14px;border-color:#7fb999}.mail.done button{flex:none}
 
+.summer{padding:16px 20px 4px;margin-bottom:18px}.summer .wide{margin:4px 0 8px}
+@media(max-width:600px){.summer{padding:14px 14px 4px}.summer table{min-width:0}.summer th,.summer td{white-space:normal;padding-left:4px;padding-right:4px}.summer th:nth-child(n+3),.summer .n{white-space:nowrap}}
+
 /* finding players */
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.chips button{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#ffffff1f;color:#fff}.chips button[aria-pressed=true]{background:#fff;color:var(--ink)}.chips small{font-size:12px;color:inherit}
 .trips{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:28px}

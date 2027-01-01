@@ -70,8 +70,19 @@ G.week=8;p.form=5;ok(/4 周/.test(rumourBar(p,'praise'))&&(G.week=12,/6.3/.test(
 {let rated=0,eased=0;for(const s of [3,8,21]){rng=seeded(s);newGame('mys');G.money=300;build('med');while(!G.over&&G.week<24){while(G.inbox.length){const p=client(G.inbox[0].id),f=p&&p.form,n=p&&(p.why||[]).length||0;answer(0,0);if(p&&p.form!==f&&p.why.length!==n+1)throw new Error('event without a reason')}
   const b=new Map(G.clients.map(p=>[p,p.form]));nextWeek();for(const p of G.clients){const d=p.form-b.get(p),w=p.why.reduce((s,x)=>s+x[1],0);if(Math.abs(d-w)>.02)throw new Error('form '+d+' '+w);if(p.last&&p.last.parts){rated++;if(Math.abs(6.4+p.last.parts.reduce((s,x)=>s+x[1],0)-p.last.n)>.04)throw new Error('rating')}if(p.why.some(x=>x[0]==='康复室'))eased++}}}
 ok(rated>20&&eased>0,'every change of form and every rating adds up from its reasons')}
+{rng=seeded(11);newGame('mys');const [a]=G.clients,mk=(age,years,ovr)=>{const p=makePlayer(age,ovr,ovr+5);Object.assign(p,{years,ovr0:ovr,start:value(p),rate:8,trust:60});G.clients.push(p);return p},end=(w=26)=>{G.week=w;G.over='season'};
+const b=mk(34,3,60),d=mk(22,1,52),e=mk(20,3,58);a.years=3;d.club=G.clubs.filter(c=>c.lg==='mys').sort((x,y)=>y.str-x.str)[0].id;club(d).line={GK:4,DF:4,MF:4,FW:4};club(d).str=63;
+e.pledge={k:'move',by:30};e.cool={5:29};e.apps=10;e.goals=3;e.moved=true;e.signed=20;e.visited=1;G.seen={photo:22};G.later=[{w:28,n:5,t:'x'}];G.money=90;ok(nextSeason()===null,'no new season before the old one is over');
+end();const cash=G.money,was=d.club,says=nextSeason();
+ok(G.season===2&&G.week===1&&!G.over&&G.money===cash&&G.past.length===1&&G.clubs.every(c=>c.pts===0&&c.pl===0),'a new season: week 1, clean tables, the money stays');
+ok(a.age===20&&a.years===2&&!G.clients.includes(b)&&says.some(x=>x.name===b.name&&!x.wage)&&says.some(x=>x.name===d.name&&x.wage),'everyone is a year older, contracts a year shorter, 35 is the end');
+ok(d.years===1&&d.trust<60&&(d.club!==was||standing(d,club(d))>0),'a contract nobody renewed: kept on terms the club sets, or gone to another');
+ok(e.pledge.by===4&&e.cool[5]===3&&e.signed===-6&&G.seen.photo===-4&&G.later[0].w===2&&!e.moved&&!e.visited&&e.apps===0&&e.caps===10&&e.total===3,'what counts in weeks carries over, the numbers of a season start again');
+ok(verdict().grown===0,'growth is counted from the start of the season');
+const c0=club(a),names=()=>squad(c0).filter(x=>!x.mine).map(x=>x.name),s2=squad(c0);ok(s2.every(x=>x.age<=34)&&JSON.stringify(names())===JSON.stringify(names()),'the men at other clubs get older and are replaced');
+const n=G.clients.length;release(a.id);ok(G.clients.length===n-1,'a client can be let go')}
 newGame('mys');
-const old=JSON.parse(JSON.stringify(G));for(const k of ['fac','scouts','pool','spent'])delete old[k];localStorage.setItem(KEY,JSON.stringify(old));const g=load();ok(g.scouts.length===1&&g.pool.length===3&&g.spent===0,'a save from before the rooms still opens')}
+const old=JSON.parse(JSON.stringify(G));for(const k of ['fac','scouts','pool','spent','season','base','past'])delete old[k];localStorage.setItem(KEY,JSON.stringify(old));const g=load();ok(g.scouts.length===1&&g.pool.length===3&&g.spent===0&&g.season===1&&g.base===20&&g.past.length===0,'a save from before the rooms still opens')}
 
 /* bots play whole seasons. think: reads hints and bosses; greedy: double fees and 12%; wild: random choices; idle: nothing */
 function deal(kind){
@@ -102,7 +113,8 @@ function manage(plan){
   if(plan.scouts&&G.clients.length<maxClients()-1&&G.prospects.filter(p=>!p.cold).length<3){const x=[...G.pool].sort((a,b)=>b.eye-a.eye)[0];if(x&&G.scouts.length<maxScouts()&&G.week<15&&G.money>hireFee(x)+8*scale())hire(x.id);for(const s of G.scouts)if(!s.out)send(s.id,{lg:pick(G.open),pos:'',k:G.money>12*scale()?'camp':'lower',weeks:2})}
 }
 function season(seed,kind,home,plan={}){
-  rng=seeded(seed);newGame(home);stats={deals:0,broken:0,moves:0,signed:0,left:0,zone:{move:[],stay:[]},price:[]};
+  if(seed){rng=seeded(seed);newGame(home)}  // without a seed the same agency plays on
+  stats={deals:0,broken:0,moves:0,signed:0,left:0,zone:{move:[],stay:[]},price:[]};
   while(!G.over){
     while(G.inbox.length){const e=EVENTS[G.inbox[0].k];answer(0,kind==='idle'?e.o.length-1:ri(0,e.o.length-1))}
     if(kind!=='idle')manage(plan);
@@ -134,12 +146,14 @@ let deals=0,talks=0;draw('home',vHome());draw('pick',vPick());
 for(let i=0;i<6;i++){rng=seeded(i*77+5);newGame(Object.keys(LEAGUES)[i]);while(!G.over){see();while(G.inbox.length)ACT.answer('0,0');see();
   const c=pick(G.clients.length?G.clients:[null]);G.energy=9;if(c)for(const to of [undefined,...c.suitors])if(!openDeal(c.id,to)){ui('draft={...G.deal.terms}');draw('deal',vDeal());G.deal.will=rng()<.5?999:-999;const t={...G.deal.terms,wage:r2(G.deal.fair*2),role:2};for(let n=0;n<5&&!G.deal.end;n++){offer(t);draw('deal',vDeal())}if(!G.deal.end)breakOff('');draw('end',vDeal());closeDeal();deals++;break}
   const x=G.prospects.find(p=>!p.cold);if(x&&!startTalk(x.id)){draw('talk',vTalk());say('play');pledge('raise');draw('talk',vTalk());askSign(8);talks++}
-  nextWeek()}draw('over',vOver())}
+  nextWeek();if(G.over){draw('over',vOver());if(G.over==='season'&&G.season<3){ACT.next();draw('summer',vMain())}}}}
 ok(deals>10&&talks>5,'every screen draws: '+deals+' deals, '+talks+' talks')}
 const avg=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10;
 const run=(kind,home='mys',plan)=>{const r=Array.from({length:40},(_,i)=>season(i*131+17,kind,home,plan)),t={};r.forEach(x=>t[x.over==='broke'?'破产':x.title]=(t[x.over==='broke'?'破产':x.title]||0)+1);
   console.log('  '+kind.padEnd(7)+['score','opened','money','deal','cut','rep','trust','grown','n','signed','deals','moves','broken','left'].map(k=>k+' '+avg(r.map(x=>x[k]))).join(', ')+'  '+JSON.stringify(t));for(const k of ['move','stay']){const a=r.flatMap(x=>x.zone[k]);console.log('    '+k+': '+a.length+' talks, could be agreed '+Math.round(a.filter(Boolean).length/a.length*100)+'%')}const q=r.flatMap(x=>x.price);if(q.length)console.log('    clubs agree on the price '+Math.round(q.filter(Boolean).length/q.length*100)+'%, best score '+Math.max(...r.map(x=>x.score)));console.log('    moved to '+JSON.stringify(where));where={};return avg(r.map(x=>x.score))};
 const think=run('think'),greedy=run('greedy'),wild=run('wild'),idle=run('idle'),builds=run('think','mys',{scouts:true,rooms:['home','gym'],top:2});
 ok(think>greedy&&greedy>wild&&wild>idle-5&&think>idle+20,'thinking beats greed, greed beats guessing');ok(builds>think+2&&builds<think+20,'scouts and rooms are worth their money, but do not play the game for you');
+{const S=[[],[],[],[]];for(let i=0;i<15;i++)for(let y=0;y<4;y++){S[y].push(season(y?0:i*131+17,'think','mys',{scouts:true,rooms:['home','gym'],top:3}).score);if(G.over==='broke')break;nextSeason()}
+console.log('  seasons '+S.map(avg).join(', '));ok(S[3].length>=12&&Math.abs(avg(S[3])-avg(S[0]))<25,'the fourth season is neither a walkover nor hopeless')}
 if(failed)throw new Error(failed+' failed');
 `,ctx);
