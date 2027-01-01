@@ -93,9 +93,18 @@ ok(G.week===WEEKS&&G.clubs.every(c=>c.pl===ROUNDS)&&Object.values(G.play).every(
 ok(apps>0,'our man plays in the cup as well as the league');
 // a cup won: everyone there is glad, and it stays on his record
 rng=seeded(5);newGame('mys');const q=G.clients[0];for(let i=0;i<4;i++)advance(G.cups.mys);const [h]=G.cups.mys.next[0];q.club=h;q.trait='ball';q.trust=50;G.week=25;G.clubs[h].str=200;const rep=G.rep;playKnockouts();
-ok(G.cups.mys.won===h&&q.trust===56&&G.rep===rep+2&&q.won===1&&q.medal===1&&/赢得马来西亚杯/.test(q.log.at(-1)[1])&&G.news.some(n=>/夺冠/.test(n.t)&&n.kind==='good'),'a cup won: trust, fame and a line on his record');
-const old=JSON.parse(JSON.stringify(G));delete old.cups;delete old.play;old.week=17;localStorage.setItem(KEY,JSON.stringify(old));let g=load();ok(g.cups.eng.played.length===3&&g.cups.eng.next.length===2&&!g.play,'an older save joins the cups where they should be by now');
-old.week=26;old.over='season';old.clubs.forEach(c=>c.pl=22);localStorage.setItem(KEY,JSON.stringify(old));g=load();G=g;ok(Object.values(g.play).every(P=>P.won!==null)&&g.cups.eng.won!==null&&Array.isArray(nextSeason())&&G.week===1&&!G.play&&G.cups.eng.played.length===0,'and one whose season was over goes straight on to the next')}
+ok(G.cups.mys.won===h&&q.trust===56&&G.rep===rep+2&&honours(q).join()==='马来西亚杯'&&honours(q,1).length===1&&honours(q,2).length===0&&/赢得马来西亚杯/.test(q.log.at(-1)[1])&&G.news.some(n=>/夺冠/.test(n.t)&&n.kind==='good'),'a cup won: trust, fame and a line on his record');
+const old=JSON.parse(JSON.stringify(G));delete old.cups;delete old.play;delete old.euro;delete old.income.cup;old.week=17;localStorage.setItem(KEY,JSON.stringify(old));let g=load();ok(g.cups.eng.played.length===3&&g.cups.eng.next.length===2&&!g.play&&g.euro.played.length===2&&g.euro.next.length===2&&g.income.cup===0,'an older save joins the cups where they should be by now');
+old.week=26;old.over='season';old.clubs.forEach(c=>c.pl=22);localStorage.setItem(KEY,JSON.stringify(old));g=load();G=g;ok(Object.values(g.play).every(P=>P.won!==null)&&g.cups.eng.won!==null&&Array.isArray(nextSeason())&&G.week===1&&!G.play&&G.cups.eng.played.length===0&&G.euro.played.length===0,'and one whose season was over goes straight on to the next')}
+/* the European Cup, and prize money */
+{rng=seeded(9);newGame('eng');const E=G.euro;ok(E.teams.length===16&&new Set(E.teams).size===16&&E.next.length===8&&Object.entries(EURO).every(([l,n])=>E.teams.filter(id=>G.clubs[id].lg===l).length===n)&&E.teams.every(id=>G.clubs[id].tier===1),'sixteen clubs from six leagues');
+const p=G.clients[0],c=G.clubs[E.next[0][0]];Object.assign(p,{club:c.id,trait:'ball',trust:50,rate:10,role:3,inj:0});p.ovr=c.str+12;c.str=300;G.fix=G.fix.map(f=>f.map(()=>[]));
+let paid=0;for(const w of EURO_WEEKS){G.week=w;const m=G.money;for(let i=0;i<60;i++){const snap=JSON.stringify(E);playRound();if(p.last&&p.last.cup)break;Object.assign(E,JSON.parse(snap));p.log=[];p.trust=50}paid=r1(paid+G.money-m)}
+ok(E.won===c.id&&paid===12&&G.income.cup===12&&honours(p).join()==='欧冠'&&G.news.some(n=>/奖金 60 万，公司分到 6 万/.test(n.t)),'each round won pays him, and the agency its cut: '+paid);
+ok(CUP_WEEKS.every(w=>!EURO_WEEKS.includes(w)),'never two cups in one week');
+ok(Object.values(LEAGUES).every(l=>CUP_PRIZE.at(-1)*l.goal<EURO_PRIZE.at(-1)),'no country pays more for its cup than Europe does');
+p.trait='star';const inn=G.clubs[E.teams.find(id=>id!==c.id)],out=table('mys')[0],D={id:p.id,fair:1,fairFee:10,club:inn.id},T={wage:1,fee:5,role:2,years:3,clause:0};p.club=out.id;const withE=weigh(D,T).club;E.teams=E.teams.filter(id=>id!==inn.id);ok(withE>weigh(D,T).club,'a club in the European Cup draws the ambitious');
+for(const l in LEAGUES)for(const t of [1,2])table(l,t).forEach((c,i)=>{c.pts=i;c.pl=22});startPlay();for(const l in G.play){advance(G.play[l]);advance(G.play[l])}const best=euroTeams();G.week=WEEKS;G.over='season';nextSeason();ok(JSON.stringify(G.euro.teams)===JSON.stringify(best)&&G.income.cup===0,'next season the best of the last tables are in it')}
 /* two divisions */
 {rng=seeded(21);newGame('mys');G.open=['mys'];const two=(l,t)=>G.clubs.filter(c=>c.lg===l&&c.tier===t).length,all=()=>Object.keys(LEAGUES).every(l=>two(l,1)===12&&two(l,2)===12);
 ok(all()&&G.fix.length===20&&G.clubs.every(c=>divOf(c)&&(c.tier===1||c.str<=LEAGUES[c.lg].str[1]+2)),'every country has a second division of 12, and it is weaker');
@@ -172,7 +181,7 @@ function season(seed,kind,home,plan={}){
 {const el={addEventListener(){},dataset:{},classList:{},focus(){}},draw=(n,h)=>{if(/undefined|NaN|\\[object/.test(h))throw new Error(n+': '+h.match(/.{60}(undefined|NaN|\\[object).{40}/s))};
 globalThis.document={querySelector:s=>s==='#feel'||s==='.chat'?null:el,activeElement:null};globalThis.window={scrollTo(){}};
 loadPage();
-const see=()=>{for(const t of ['mine','find','rooms','news','clubs']){ACT.tab(t);for(const p of G.clients){ui('open='+p.id);draw(t,vMain())}}
+const see=()=>{ACT.tab('clubs');for(const t of ['1','2','cup','euro']){ACT.tier(t);draw('clubs '+t,vMain())}for(const t of ['mine','find','rooms','news','clubs']){ACT.tab(t);for(const p of G.clients){ui('open='+p.id);draw(t,vMain())}}
   for(const p of [...G.clients,...G.prospects.slice(0,2)])draw('player',vPlayer(p));for(const c of [pick(G.clubs),...G.clients.map(club)])draw('club',vClub(c))};
 for(let i=0;i<2e6;i+=977)draw('face '+i,face(i,'#2c5f4a',i%2?'coach':false,'mys'));
 let deals=0,talks=0;draw('home',vHome());draw('pick',vPick());

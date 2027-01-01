@@ -94,7 +94,7 @@ function makePlayer(age,ovr,pot,clubs=G.clubs,pos=''){
 }
 function makeClubs(tier){return Object.entries(tier===2?TIER2:LEAGUES).flatMap(([lg,L])=>{const n=shuffle(NICK),[a,b]=L.str;return shuffle((tier===2?L.city2:L.city).split(' ')).map((x,i)=>({name:x+n[i],lg,tier,color:COLORS[i],str:Math.round(a-(a-b)*i/11),boss:pick(L.boss),rel:ri(25,50),known:false,needs:[],pts:0,gf:0,ga:0,pl:0}))})}
 function newGame(home='mys'){
-  G={v:2,home,open:[home],week:1,money:20,rep:20,energy:ENERGY,pid:1,clients:[],prospects:[],inbox:[],news:[],seen:{},later:[],deal:null,talk:null,over:'',income:{fee:0,cut:0,deal:0},
+  G={v:2,home,open:[home],week:1,money:20,rep:20,energy:ENERGY,pid:1,clients:[],prospects:[],inbox:[],news:[],seen:{},later:[],deal:null,talk:null,over:'',income:{fee:0,cut:0,deal:0,cup:0},
     clubs:[...makeClubs(1),...makeClubs(2)].map((c,id)=>({id,...c}))};
   dress(G);rollNeeds();G.fix=allFixtures();
   // a stronger league starts you with a better player, but not one of its stars
@@ -113,7 +113,7 @@ function newGame(home='mys'){
 }
 // what an older save lacks: how clubs play, their coaches, each player's skills, the leagues you work in, rooms and scouts
 function dress(g){
-  g.seed=g.seed||ri(1,1e9);g.season=g.season||1;g.base=g.base??20;g.past=g.past||[];
+  g.seed=g.seed||ri(1,1e9);g.season=g.season||1;g.base=g.base??20;g.income.cup=g.income.cup||0;g.past=g.past||[];
   // from before the second divisions: they join in, with the rounds already gone played out
   const late=g.clubs[0].tier?[]:makeClubs(2).map((c,i)=>({id:g.clubs.length+i,...c}));
   for(const c of g.clubs)c.tier=c.tier||1;
@@ -127,12 +127,13 @@ function dress(g){
   if(!g.open){g.home='mys';g.open=Object.keys(LEAGUES).filter(l=>l==='mys'||g.rep>=OPEN_AT[l]||g.clients.some(p=>g.clubs[p.club].lg===l))}
   if(!g.fac){g.fac={};g.spent=0;g.scouts=[makeScout(g,1,g.home)];fillPool(g)}
   // from before the cups: the rounds already gone are played out, and so are the play-offs of a season that is over
+  const was=G,over=g.over==='season',gone=w=>w<g.week||over;G=g;
   if(!g.cups){
-    const was=G;G=g;g.cups=makeCups();const over=g.over==='season';
-    for(const w of CUP_WEEKS)if(w<g.week||over)for(const l in g.cups)advance(g.cups[l]);
+    g.cups=makeCups();for(const w of CUP_WEEKS)if(gone(w))for(const l in g.cups)advance(g.cups[l]);
     if(over&&!g.play){startPlay();for(const l in g.play){advance(g.play[l]);advance(g.play[l])}}
-    G=was;
   }
+  if(!g.euro){g.euro=makeEuro(euroTeams((a,b)=>b.str-a.str));for(const w of EURO_WEEKS)if(gone(w))advance(g.euro)}
+  G=was;
   return g;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(G));return true}catch(e){return false}}
@@ -232,7 +233,7 @@ function cost(D,t){
 const total=o=>Object.values(o).reduce((a,b)=>a+b,0);
 function weigh(D,t){
   const p=client(D.id),c=G.clubs[D.club],T=TRAITS[p.trait],w=T.w,now=club(p),s=standing(p,c),ref=Math.max(p.wage*1.05,D.fair*.9);
-  return {money:w.money*55*Math.log(t.wage/ref),play:w.play*8*(t.role-(p.trait==='ball'?Math.max(2,s):s)),club:c!==now?w.stage*((c.str-now.str)*.9+(league(c).fame||0))+(T.move||0)-(p.trait==='home'&&c.lg!==now.lg&&c.lg!==p.home?8:0):0,
+  return {money:w.money*55*Math.log(t.wage/ref),play:w.play*8*(t.role-(p.trait==='ball'?Math.max(2,s):s)),club:c!==now?w.stage*((c.str-now.str)*.9+(league(c).fame||0)+(inEuro(c)-inEuro(now))*4)+(T.move||0)-(p.trait==='home'&&c.lg!==now.lg&&c.lg!==p.home?8:0):0,
     exit:t.exit&&D.risk?p.trait==='star'?8:4:0,tied:p.trait==='star'?[0,3,6][t.clause]-3*Math.max(0,t.years-3):0,fee:-6*Math.max(0,t.fee/D.fairFee-1.5),trust:(p.trust-50)/6+2};
 }
 const liking=(D,t)=>total(weigh(D,t));
@@ -375,6 +376,12 @@ function match(H,A){
 /* knock-outs: a cup in every country, and the play-offs for the last place in the first division.
    next: pairs still to play; played: rounds of ties [home, away, goals, goals, winner, 1 after penalties]; bye: clubs that join in the next round */
 const CUP_WEEKS=[7,11,16,21,25],CUP_ROUNDS=['第一轮','十六强','八强','半决赛','决赛'],PLAY_ROUNDS=['附加赛半决赛','附加赛决赛'],cupName=l=>LEAGUES[l].name+'杯';
+// what a man is paid for each round he plays and wins (in a country's cup, times how much money there is in its football); the agency gets its cut of it
+const CUP_PRIZE=[1,2,3,5,8],EURO_PRIZE=[10,20,30,60];
+// the best of the strongest leagues meet in the European Cup: how many clubs each sends
+const EURO={eng:3,esp:3,ger:3,ita:3,fra:2,ned:2},EURO_WEEKS=[9,14,19,24],EURO_ROUNDS=CUP_ROUNDS.slice(1);
+const euroTeams=by=>Object.entries(EURO).flatMap(([l,n])=>(by?table(l).sort(by):table(l)).slice(0,n).map(c=>c.id));
+const makeEuro=ids=>({teams:ids,bye:[],next:pairs(shuffle(ids)),played:[],won:null}),inEuro=c=>G.euro.teams.includes(c.id);
 const pairs=ids=>ids.filter((_,i)=>i%2===0).map((h,i)=>[h,ids[i*2+1]]);
 // all 24 clubs are in the cup, and the eight strongest skip the first round
 function makeCups(){return Object.fromEntries(Object.keys(LEAGUES).map(l=>{const ids=G.clubs.filter(c=>c.lg===l).sort((a,b)=>b.str-a.str).map(c=>c.id);return [l,{bye:ids.slice(0,8),next:pairs(shuffle(ids.slice(8))),played:[],won:null}]}))}
@@ -387,19 +394,22 @@ function advance(K){
   if(through.length===1){K.won=through[0];K.next=[]}else{K.next=pairs(shuffle([...through,...K.bye]));K.bye=[]}
   return ties;
 }
-// this week's knock-out games: each club's [goals for, against, opponent, round], with the news and what a cup does for our men
+// what he has won, all told or in one season: it is written in his record
+const honours=(p,s)=>p.log.filter(([,t,k=G.season])=>/赢得/.test(t)&&(!s||k===s)).map(x=>x[1].split('赢得')[1]);
+// this week's knock-out games: each club's [goals for, against, opponent, round, prize], with the news and what a cup does for our men
 function playKnockouts(){
-  const cup=CUP_WEEKS.includes(G.week),all=cup?G.cups:G.play&&G.week>=LEAGUE_FROM+ROUNDS?G.play:null,out={},shocks=[];
-  for(const l in all||{}){
-    const K=all[l];if(!K.next.length)continue;
-    const round=(cup?cupName(l)+CUP_ROUNDS[K.played.length]:LEAGUES[l].div[1]+PLAY_ROUNDS[K.played.length]),ties=advance(K);
+  const cup=CUP_WEEKS.includes(G.week),euro=EURO_WEEKS.includes(G.week),out={},shocks=[],
+    all=euro?{euro:G.euro}:cup?G.cups:G.play&&G.week>=LEAGUE_FROM+ROUNDS?G.play:{};
+  for(const l in all){
+    const K=all[l],n=K.played.length;if(!K.next.length)continue;
+    const name=euro?'欧冠':cup?cupName(l):'',round=name?name+(euro?EURO_ROUNDS:CUP_ROUNDS)[n]:LEAGUES[l].div[1]+PLAY_ROUNDS[n],prize=euro?EURO_PRIZE[n]:cup?r1(CUP_PRIZE[n]*LEAGUES[l].goal):0,ties=advance(K),known=euro||isOpen(l);
     for(const [h,a,x,y,w,pens] of ties){
-      out[h]=[x,y,a,round];out[a]=[y,x,h,round];
-      const H=G.clubs[h],A=G.clubs[a],W=G.clubs[w],ours=G.clients.filter(p=>p.club===h||p.club===a),t=`${round}：${H.name} ${x}:${y} ${A.name}${pens?'，点球大战后':'，'}${W.name}${K.won===null?'晋级':cup?'夺冠':'升级'}。`;
+      out[h]=[x,y,a,round,w===h?prize:0];out[a]=[y,x,h,round,w===a?prize:0];
+      const H=G.clubs[h],A=G.clubs[a],W=G.clubs[w],ours=G.clients.filter(p=>p.club===h||p.club===a),t=`${round}：${H.name} ${x}:${y} ${A.name}${pens?'，点球大战后':'，'}${W.name}${K.won===null?'晋级':name?'夺冠':'升级'}。`;
       if(ours.length)news(t,ours.some(p=>p.club===w)?'good':'bad');
-      else if(K.won!==null&&isOpen(l))news(t,'','world');
-      else if(isOpen(l)&&W.tier===2&&G.clubs[w===h?a:h].tier===1)shocks.push(t);
-      if(cup&&K.won!==null)for(const p of ours.filter(p=>p.club===w)){addTrust(p,p.trait==='star'?10:6);addRep(2);p.won=(p.won||0)+1;p.medal=G.season;p.log.push([G.week,`随${W.name}赢得${cupName(l)}`])}
+      else if(K.won!==null&&known)news(t,'','world');
+      else if(known&&W.tier===2&&G.clubs[w===h?a:h].tier===1)shocks.push(t);
+      if(name&&K.won!==null)for(const p of ours.filter(p=>p.club===w)){addTrust(p,(p.trait==='star'?10:6)+(euro?6:0));addRep(euro?6:2);p.log.push([G.week,`随${W.name}赢得${name}`])}
     }
   }
   if(shocks.length)news('爆冷！'+pick(shocks),'','world');
@@ -413,7 +423,7 @@ function playRound(){
     const c=club(p),hist=p.hist||(p.hist=[]),games=[res&&res[p.club],ko[p.club]].filter(Boolean);p.last=null;
     if(p.inj>0){p.inj=Math.max(0,p.inj-(lv('med')?2:1));p.last={inj:true};if(games.length)hist.push(0);continue}
     if(p.push>0)p.push--;if(p.settle>0)p.settle--;
-    for(const [f,a,o,cup] of games){
+    for(const [f,a,o,cup,prize] of games){
       // a knock-out game is a chance for those who sit out in the league, and sitting it out costs nobody anything
       const on=rng()<(cup&&p.role<=1?Math.min(.9,chance(p)+.25):chance(p));
       if(cup&&!on)continue;
@@ -423,6 +433,7 @@ function playRound(){
         sum=6.4+parts.reduce((s,x)=>s+x[1],0),n=clamp(r1(sum+(rng()-.5)*1.4),4,10);
       parts.push(['临场发挥',n-sum]);  // luck, and whatever the rounding took
       p.apps++;p.goals+=g;shift(p,`评分 ${n.toFixed(1)}`,clamp(p.form*.75+n*.25,5,9));p.last={n,g,f,a,o,cup,parts:parts.map(([k,v])=>[k,r2(v)]).filter(x=>x[1])};hist[hist.length-1]=n;if(n>=7.5)addTrust(p,1);
+      if(prize){const x=Math.max(.1,r1(prize*p.rate/100));pay(-x);G.income.cup=r1(G.income.cup+x);news(`${p.name}拿到${cup}奖金 ${prize} 万，公司分到 ${x} 万。`,'good')}
       if(g<2&&n>=8.5)news(`${p.name}拿到 ${n} 分，是${c.name}全场最好的球员。`,'good');
       if(g>=2)news(`${p.name}梅开二度，${c.name} ${f}:${a} ${G.clubs[o].name}。`,'good');
     }
@@ -510,7 +521,7 @@ function nextSeason(){
   if(G.over!=='season')return null;
   const v=verdict(),said=[],end=G.week,back=x=>x-end;
   G.past.push({season:G.season,score:v.score,title:v.title,money:r1(worth()-G.base),rep:Math.floor(G.rep),n:G.clients.length});
-  const moves=upAndDown();
+  const europe=euroTeams(),moves=upAndDown();
   for(const c of G.clubs){
     const [top,low]=league(c).str;c.str=clamp(c.str+ri(-2,2),low-1,top+1);for(const k in c.line)c.line[k]=clamp(c.line[k]+ri(-2,2),-4,4);
     if(rng()<.25){c.cname=genName(c.lg,new Set());c.coach=pick(Object.keys(COACHES));c.style=pick(Object.keys(STYLES))}
@@ -518,7 +529,7 @@ function nextSeason(){
   }
   // the week starts again at 1, so everything that counts in weeks moves back with it
   for(const k in G.seen)G.seen[k]=back(G.seen[k]);for(const x of G.later)x.w=back(x.w);
-  Object.assign(G,{over:'',week:1,energy:ENERGY,leaked:0,news:[],prospects:[],inbox:[],income:{fee:0,cut:0,deal:0},rep:r1(G.rep*.8)});
+  Object.assign(G,{over:'',week:1,energy:ENERGY,leaked:0,news:[],prospects:[],inbox:[],income:{fee:0,cut:0,deal:0,cup:0},rep:r1(G.rep*.8)});
   for(const s of G.scouts)s.out=null;
   for(const p of [...G.clients]){
     p.log=p.log.map(x=>[x[0],x[1],x[2]||G.season]);p.log.push([end,`${p.age} 岁，能力 ${Math.floor(p.ovr)}，身价 ${value(p)} 万，${p.apps} 场 ${p.goals} 球`,G.season]);
@@ -530,7 +541,7 @@ function nextSeason(){
     const r=ride(p);if(r)said.push(r);if(--p.years<=0)said.push(runOut(p));
     p.ovr0=p.ovr;p.start=value(p);
   }
-  G.season++;G.base=worth();G.fix=allFixtures();G.cups=makeCups();G.play=null;rollNeeds();fillPool(G);for(const k of ['youth','lower'])find(k,1);askAround();
+  G.season++;G.base=worth();G.fix=allFixtures();G.cups=makeCups();G.euro=makeEuro(europe);G.play=null;rollNeeds();fillPool(G);for(const k of ['youth','lower'])find(k,1);askAround();
   for(const x of said)news(`${x.name}：${x.what}${x.wage?`，周薪 ${x.wage} 万`:''}。`);
   for(const t of moves)news(t,'','world');
   news(`第 ${G.season} 季开始了。夏季转会窗开到第 ${WINDOWS[0][1]} 周。`,'','world');
