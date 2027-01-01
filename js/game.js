@@ -107,7 +107,7 @@ function newGame(home='mys'){
   // he starts somewhere he gets to play
   const seat=c=>{p.club=c.id;p.role=standing(p,c);return chance(p)},good=near.filter(c=>seat(c)>=.5);
   seat(good.length?pick(good):near.map(c=>[seat(c),c]).sort((a,b)=>b[0]-a[0])[0][1]);
-  Object.assign(p,{rate:8,trust:65,years:1,wage:r2(fairWage(p)*.55),start:0,ovr0:p.ovr,est:[p.pot-4,p.pot+3]});p.start=value(p);G.clients.push(p);
+  Object.assign(p,{rate:8,trust:65,years:1,quiet:QUIET,ties:[],wage:r2(fairWage(p)*.55),start:0,ovr0:p.ovr,est:[p.pot-4,p.pot+3]});p.start=value(p);G.clients.push(p);
   // someone asks about him in the very first week: move him now, or get him a better deal where he is
   const fits=d=>G.clubs.filter(c=>c.lg!==home&&standing(p,c)>=1&&c.str>club(p).str-d&&!barred(p,c)),first=pick(fits(0).length?fits(0):fits(6));
   if(first){if(!first.needs.includes(p.pos))first.needs.push(p.pos);p.suitors.push(first.id)}
@@ -128,9 +128,12 @@ function dress(g){
   }
   if(late.length){late.forEach(needy);const more=allFixtures(g).slice(g.fix.length);g.fix.push(...more);for(const f of more)for(const r of f.slice(0,Math.max(0,g.week-LEAGUE_FROM+(g.over==='season'?1:0))))for(const [h,a] of r)match(g.clubs[h],g.clubs[a])}
   for(const p of [...g.clients,...g.prospects])if(!p.skill)p.skill=rollSkill();
+  // from before the bonds: the seasons already spent together count
+  for(const p of g.clients)if(!p.ties){const j=p.log.find(x=>x[1]==='签约加入公司'),n=g.season-(j?j[2]||g.season:1);p.ties=n?[[g.season,g.week,`一起过了 ${n} 季`,n*3]]:[]}
   if(!g.open){g.home='mys';g.open=Object.keys(LEAGUES).filter(l=>l==='mys'||g.rep>=OPEN_AT[l]||g.clients.some(p=>g.clubs[p.club].lg===l))}
   if(!g.fac){g.fac={};g.spent=0;g.scouts=[makeScout(g,1,g.home)];fillPool(g)}
   // from before the cups: the rounds already gone are played out, and so are the play-offs of a season that is over
+  for(const e of g.inbox)if(e.k==='poach')for(const p of g.clients)if(p.id===e.id&&!p.rival)p.rival={by:RIVALS[0],rate:5,n:LURE};  // from before rivals took their time
   if(g.deal&&g.deal.end==='broken')g.deal=null;  // talks no longer break down
   const was=G,over=g.over==='season',gone=w=>w<g.week||over;G=g;
   if(!g.cups){
@@ -224,7 +227,7 @@ function askSign(rate){
   const T=G.talk,p=prospect(T.id);G.talk=null;
   if(T.mood<signBar(p,rate)){p.cold=true;return {ok:false,p,near:signBar(p,rate)-T.mood}}
   G.prospects=G.prospects.filter(x=>x!==p);
-  Object.assign(p,{rate,ovr0:Math.floor(p.ovr),trust:clamp(45+Math.round((T.mood-50)/2),40,75),start:value(p)});if(T.pledge)p.pledge={k:T.pledge,by:G.week+PLEDGES[T.pledge].weeks};
+  Object.assign(p,{rate,ovr0:Math.floor(p.ovr),trust:clamp(45+Math.round((T.mood-50)/2),40,75),start:value(p),quiet:G.week+QUIET,ties:[]});if(T.pledge)p.pledge={k:T.pledge,by:G.week+PLEDGES[T.pledge].weeks};
   p.log.push([G.week,'签约加入公司']);G.clients.push(p);addRep(1);news(`${p.name}签约加入公司，抽成 ${rate}%。`,'good');
   return {ok:true,p};
 }
@@ -341,7 +344,7 @@ function sign(t,gap){
   G.money=r1(G.money+t.fee);G.income.deal=r1(G.income.deal+t.fee);addTrust(p,clamp(like/2,0,12)+2-greed*25);if(greed)addRep(-greed*4),news(`${p.name}听说你拿了 ${t.fee} 万代理费，脸色不太好看，圈子里也有人在说闲话。`,'bad');addRel(c,4);addRep(1+Math.max(0,(c.str-60)/8));
   p.log.push([G.week,D.move?`转会到${c.name}，周薪 ${t.wage} 万`:`和${c.name}续约，周薪 ${t.wage} 万`]);
   news(D.move?`${p.name}转会到${c.name}，周薪 ${t.wage} 万。`:`${p.name}和${c.name}续约 ${t.years} 年，周薪 ${t.wage} 万。`,'good');
-  p.signed=G.week;
+  p.signed=G.week;if(greed)tie(p,'代理费拿太多',-2);else if(like>=10)tie(p,'谈到满意的合同',2);
   if(D.move){if(c.lg!==club(p).lg&&c.lg!==p.home)p.settle=6;p.club=c.id;p.moved=true;p.suitors=[];c.needs=c.needs.filter(x=>x!==p.pos);keep(p,'move')}
   if(t.wage>=was*1.15)keep(p,'raise');
 }
@@ -398,9 +401,15 @@ function force(id){const p=client(id);if(p.forced)return;p.forced=true;addRel(cl
 function ask(cid){const c=G.clubs[cid];if(c.known)return '';if(!spend(1))return TIRED;c.known=true;addRel(c,4);return ''}
 // letting a man go makes room for another, but people talk
 function release(id){const p=client(id);G.clients=G.clients.filter(x=>x!==p);addRep(-1);news(`你跟${p.name}解约了。`,'bad')}
-function visit(id){const p=client(id);if(p.visited===G.week)return '这周已经见过了';if(!spend(1))return TIRED;p.visited=G.week;addTrust(p,p.trust<60?8:4);return ''}
+function visit(id){const p=client(id);if(p.visited===G.week)return '这周已经见过了';if(!spend(1))return TIRED;p.visited=G.week;addTrust(p,p.trust<60?8:4);if(lowDays(p))tie(p,CARE,2);return ''}
+// what you have been through together: [season, week, what, how much]. trust is his mood, this lasts. each level makes him harder to lure away
+const BONDS=[[0,'刚认识'],[3,'熟悉'],[7,'朋友'],[12,'伙伴'],[18,'知己'],[25,'家人']];
+const bondSum=p=>(p.ties||[]).reduce((s,x)=>Math.max(0,s+x[3]),0),bond=p=>BONDS.filter(x=>bondSum(p)>=x[0]).length-1;
+function tie(p,what,n){const was=bond(p);(p.ties||(p.ties=[])).push([G.season,G.week,what,n]);const now=bond(p);if(now!==was)news(`你和${p.name}的羁绊${now>was?'升':'降'}到「${BONDS[now][1]}」。`,now>was?'good':'bad')}
+// being there when it is hard counts, but not every week of it
+const CARE='低潮时陪着他',lowDays=p=>(p.inj>0||p.form<6)&&!(p.ties||[]).some(x=>x[2]===CARE&&x[0]===G.season&&G.week-x[1]<10);
 // a promise kept, or not
-function keep(p,k){if(p.pledge&&p.pledge.k===k){p.pledge=null;addTrust(p,12);addRep(2);news(`你兑现了对${p.name}的承诺：${PLEDGES[k].name}。`,'good')}}
+function keep(p,k){if(p.pledge&&p.pledge.k===k){p.pledge=null;addTrust(p,12);addRep(2);tie(p,'兑现承诺',3);news(`你兑现了对${p.name}的承诺：${PLEDGES[k].name}。`,'good')}}
 
 /* ---------- things that come up ---------- */
 // if: who it can happen to; each answer returns what came of it
@@ -411,7 +420,10 @@ const EVENTS={
   lonely:{if:p=>p.age<=21,t:p=>`${p.name}半夜打来，说一个人住很难受，想回家。`,o:[['出 2 万，接他妈妈过来住',p=>{pay(2);addTrust(p,p.trait==='home'||p.trait==='loyal'?16:9);p.form+=.3;return '妈妈煮的饭比什么都有用，他训练时又有笑容了。'}],['陪他聊到天亮',p=>{G.energy=Math.max(0,G.energy-1);addTrust(p,9);return '你这周少了 1 点精力，但他说，有你真好。'}],['告诉他职业球员都这样',p=>{addTrust(p,p.trait==='star'?2:-8);return p.trait==='star'?'他沉默了一会儿：「你说得对。」':'电话那头安静了很久，然后挂断了。'}]]},
   coach:{if:p=>p.last&&p.last.bench,t:p=>`${p.name}周末又坐板凳，他怀疑教练针对他。`,o:[['私下找教练谈',p=>{addRel(club(p),-5);if(rng()<.6){p.push=4;addTrust(p,6);return '教练答应接下来几场给他机会。'}addTrust(p,-2);return '教练说：「训练场上见。」没有改变。'}],['劝他用训练说话',p=>{const g=p.trait==='ball';addTrust(p,g?4:-3);p.form+=.2;return g?'他点点头，第二天最早到球场。':'他听了，但看得出来不服气。'}],['在媒体上施压',p=>{addRel(club(p),-15);addTrust(p,7);p.push=6;return '教练被迫让他上场，但球会记住你了。'}]]},
   parent:{t:p=>`${p.name}的爸爸想开餐馆，问你能不能借 4 万。`,o:[['借给他',p=>{pay(4);addTrust(p,14);if(rng()<.5)G.later.push({w:G.week+6,n:5,t:`${p.name}的爸爸餐馆生意很好，连本带利还了 5 万。`});return '他爸爸握着你的手，说你是自己人。'}],['婉拒，帮他写一份计划书',p=>{addTrust(p,rng()<.5?5:-3);return '他爸爸收下计划书，没有多说什么。'}]]},
-  poach:{if:p=>p.trust<55&&p.ovr>=58,t:p=>`${pick(RIVALS)}约${p.name}吃饭，想把他挖走。`,o:[['抽成降到 5%',p=>{p.rate=5;addTrust(p,10);return '他决定留下来。'}],['告诉他你们一起走过的路',p=>{if(rng()*100<p.trust+20){addTrust(p,8);return '他笑了：「我只是去吃顿饭。」'}return drop(p,'他还是走了。「对不起，他们能给我更多。」')}],['收 5 万，放他走',p=>{pay(-5);return drop(p,'对方付了 5 万，他收拾东西离开了。')}]]},
+  poach:{call:true,t:p=>`${p.rival.by}把合同都准备好了。${p.name}等你一句话。`,o:[
+    [p=>`给签字费 ${buyOut(p)} 万，抽成降到 ${p.rival.rate}%，成功 100%`,p=>{pay(buyOut(p));p.rate=p.rival.rate;loyal(p);addTrust(p,10);tie(p,'拒绝了同行',2);return '他决定留下来。'},p=>G.money<buyOut(p)],
+    [p=>`告诉他你们一起走过的路，成功 ${stays(p)}%`,p=>{const by=p.rival.by;if(rng()*100<stays(p)){loyal(p);addTrust(p,8);tie(p,'拒绝了同行',2);return '他笑了：「我只是去吃顿饭。」'}return drop(p,'他还是走了。「对不起，他们能给我更多。」',by)}],
+    [p=>`放他走，收 ${r1(buyOut(p)/2)} 万`,p=>{const x=r1(buyOut(p)/2);pay(-x);return drop(p,`${p.rival.by}付了 ${x} 万，他收拾东西离开了。`,p.rival.by)}]]},
   needle:{if:p=>p.apps>=2,t:p=>`${p.name}脚踝肿了。球会要他打止痛针，踢完周末的大战。`,o:[['听球会的',p=>{addRel(club(p),8);if(rng()<.5){const n=hurt(p);addTrust(p,-14);return `他倒在第 20 分钟，要休息 6 周，能力 −${n}。他没有怪你，只是不说话。`}addTrust(p,-2);return '运气不错，他踢完了全场。'}],['坚持让他休息',p=>{addRel(club(p),-6);p.inj=1;addTrust(p,10);return '他休息一周就好了。「你是第一个替我说话的人。」'}]]},
   tip:{solo:true,t:()=>'一位老球探想卖你一条消息：有个孩子，谁都还没发现。开价 3 万。',o:[['买',()=>{pay(3);find('camp',1,pick(G.open));const p=G.prospects[G.prospects.length-1];p.est=[p.pot-1,p.pot+1];p.watched=true;return `他递来一张纸条：${p.name}，${p.age} 岁，${POS[p.pos]}。已经加进你的名单。`}],['不买',()=>'他耸耸肩，把纸条放回口袋。']]},
   favor:{if:p=>p.years<=2,t:p=>`${club(p).name}的老板请你喝茶：「劝${p.name}安分一点，别老想着加薪。我会记得的。」`,o:[['答应他',p=>{addRel(club(p),18);addTrust(p,-8);return '老板很满意。不过这件事传到了球员耳里。'}],['说你只替球员说话',p=>{addRel(club(p),-6);addTrust(p,8);return '老板冷笑一声。球员后来知道了，专门请你吃饭。'}]]},
@@ -419,9 +431,22 @@ const EVENTS={
   youth:{if:p=>p.age<=21&&p.form>=6.7,t:p=>`国家青年队想征召${p.name}，但他最近很累。`,o:[['去，机会难得',p=>{p.ovr+=1;p.pot=Math.max(p.pot,p.ovr);p.form-=.3;addRep(2);addTrust(p,p.trait==='star'?8:3);return '他穿上国家队球衣那张照片，上了头版。'}],['留下来休息',p=>{p.form+=.4;addTrust(p,p.trait==='star'?-8:3);return p.trait==='star'?'他看着电视里的比赛，一整晚没跟你说话。':'他好好睡了三天，状态回来了。'}]]},
   charity:{solo:true,t:()=>'一家报社想写你的专访，不过要花一整天。',o:[['接受',()=>{G.energy=Math.max(0,G.energy-1);addRep(4);return '报道登出来了，有人开始认得你的名字。'}],['没空',()=>'记者去找了你的对手。']]}
 };
-function drop(p,t){G.clients=G.clients.filter(x=>x!==p);addRep(-2);news(`${p.name}离开了公司。`,'bad');return t}
+function drop(p,t,to){G.clients=G.clients.filter(x=>x!==p);addRep(-2);news(to?`${p.name}跟${to}走了。`:`${p.name}离开了公司。`,'bad');return t}
+/* ---------- other agencies ---------- */
+// they only go for a man whose trust is under the line, and for one of yours every QUIET weeks at most. it is higher in a harder country, and rises faster there every season
+const grade=()=>LEVELS.findIndex(x=>x[1].includes(G.home)),safe=(g=grade(),s=G.season)=>Math.min(88,55+g*5+(s-1)*(4+g*2));
+const LURE=4,QUIET=12,lured=p=>p.trust>=line(p)?-1:p.trust<line(p)-20?2:1;
+const buyOut=p=>Math.max(2,r1(fairWage(p)*12)),stays=p=>clamp(p.trust+20-grade()*10+bond(p)*6,5,95),loyal=p=>{p.rival=null;p.quiet=G.week+QUIET},line=p=>safe()-bond(p)*4;
+function lure(){
+  for(const p of G.clients){
+    const r=p.rival;
+    if(!r){if(!(G.calm>G.week)&&p.trust<line(p)&&level(p)>=58&&p.rate>2&&!(p.quiet>G.week)&&rng()<.08+.05*grade()){G.calm=G.week+QUIET;p.rival={by:pick(RIVALS),rate:clamp(p.rate-2,2,5),n:1};news(`${p.rival.by}在找${p.name}，只抽成 ${p.rival.rate}%。`,'bad')}continue}
+    r.n=Math.min(LURE,r.n+lured(p));
+    if(r.n<=0){news(`${r.by}放弃了${p.name}。`,'good');loyal(p)}else if(r.n===LURE)G.inbox.push({k:'poach',id:p.id,t:EVENTS.poach.t(p)});
+  }
+}
 function rollEvent(){
-  const all=Object.entries(EVENTS).filter(([k])=>!(G.seen[k]>G.week-9)).flatMap(([k,e])=>e.solo?[[k,0]]:G.clients.filter(p=>!p.inj&&(!e.if||e.if(p))).map(p=>[k,p.id]));
+  const all=Object.entries(EVENTS).filter(([k,e])=>!e.call&&!(G.seen[k]>G.week-9)).flatMap(([k,e])=>e.solo?[[k,0]]:G.clients.filter(p=>!p.inj&&(!e.if||e.if(p))).map(p=>[k,p.id]));
   if(!all.length)return;
   const [k,id]=pick(all);G.seen[k]=G.week;G.inbox.push({k,id,t:EVENTS[k].t(client(id))});
 }
@@ -502,7 +527,7 @@ function playKnockouts(){
       if(ours.length)news(t,w===null?'':ours.some(p=>p.club===w)?'good':'bad');
       else if(K.won!==null&&known)news(t,'','world');
       else if(known&&W&&W.tier===2&&G.clubs[w===h?a:h].tier===1)shocks.push(t);
-      if(name&&K.won!==null)for(const p of ours.filter(p=>p.club===w)){addTrust(p,(p.trait==='star'?10:6)+(C?6:0));addRep(C?C.fame:2);p.log.push([G.week,`随${W.name}赢得${name}`])}
+      if(name&&K.won!==null)for(const p of ours.filter(p=>p.club===w)){addTrust(p,(p.trait==='star'?10:6)+(C?6:0));addRep(C?C.fame:2);p.log.push([G.week,`随${W.name}赢得${name}`]);tie(p,'一起拿到冠军',2)}
     }
     if(groups&&!inGroups(K))for(const g of K.groups)groupTable(K,g).forEach((r,i)=>{if(G.clients.some(p=>p.club===r.id))news(`${G.clubs[r.id].name}${name}小组第 ${i+1}，${i<2?'晋级八强':'出局'}。`,i<2?'good':'bad')});
   }
@@ -554,7 +579,7 @@ function nextWeek(){
   const cut=r2(G.clients.reduce((s,p)=>s+p.wage*p.rate/100,0));G.income.cut=r2(G.income.cut+cut);G.money=r1(G.money+cut-costs());
   for(const p of [...G.clients]){
     if(p.pledge&&p.pledge.k==='starter'&&p.last&&p.last.n&&chance(p)>=.8)keep(p,'starter');
-    if(p.pledge&&G.week>=p.pledge.by){const k=p.pledge.k;p.pledge=null;addTrust(p,-28);addRep(-4);news(`你答应${p.name}「${PLEDGES[k].name}」，但没有做到。`,'bad')}
+    if(p.pledge&&G.week>=p.pledge.by){const k=p.pledge.k;p.pledge=null;addTrust(p,-28);addRep(-4);tie(p,'没有兑现承诺',-4);news(`你答应${p.name}「${PLEDGES[k].name}」，但没有做到。`,'bad')}
     // what wears on him week after week: a big cut, a thin wage, or simply not hearing from you
     addTrust(p,(p.rate>=12?-1.5:0)+(p.wage<fairWage(p)*.75?-1:0)+(p.trust>60?-1:0)+(club(p).coach==='friend'?1:club(p).coach==='strict'&&p.trait!=='ball'?-1:0)+(lv('home')&&p.trust<50+lv('home')*10?1:0));
     if(p.form<6.5)shift(p,'康复室',Math.min(6.5,p.form+lv('med')*.1));
@@ -570,7 +595,7 @@ function nextWeek(){
   if(w&&w[0]===G.week){rollNeeds();news(`${w[2]}开了，到第 ${w[1]} 周为止，沙特多开 ${LATE} 周。`,'','world')}
   for(const p of G.clients){p.suitors=p.suitors.filter(id=>windowNow(G.clubs[id].lg));if(!w)p.forced=false}
   if(w)askAround();
-  if(rng()<.5)rollEvent();
+  lure();if(rng()<.5)rollEvent();
   return true;
 }
 // clubs come asking, more often for a man in form
@@ -596,7 +621,7 @@ const RETIRE=35;
 // a contract nobody talked about: his club keeps him for a year on its own terms, or lets him go and he takes what he can get
 function runOut(p){
   const c=club(p),stays=standing(p,c)>0,all=stays?[]:G.clubs.filter(x=>x.id!==c.id&&!barred(p,x)&&standing(p,x)>0).sort((a,b)=>(b.lg===c.lg)-(a.lg===c.lg)||b.str-a.str),to=all[0]||c;
-  p.club=to.id;Object.assign(p,{years:1,clause:0,exit:0,starts:0,bonus:0,sell:0,role:standing(p,to),wage:r2(fairWage(p)*.8)});const hurt=stays?-10:-16;addTrust(p,hurt);
+  p.club=to.id;Object.assign(p,{years:1,clause:0,exit:0,starts:0,bonus:0,sell:0,role:standing(p,to),wage:r2(fairWage(p)*.8)});const hurt=stays?-10:-16;addTrust(p,hurt);tie(p,'合同到期没人谈',-2);
   return {name:p.name,what:to===c?'自动续约 1 年':`被放走，去了${to.name}`,wage:p.wage,trust:hurt};
 }
 // up and down, on the final tables. fate is how last summer went for a club, and counts for the season after it
@@ -626,14 +651,15 @@ function nextSeason(){
   }
   // the week starts again at 1, so everything that counts in weeks moves back with it
   for(const k in G.seen)G.seen[k]=back(G.seen[k]);for(const x of G.later)x.w=back(x.w);
-  Object.assign(G,{over:'',week:1,energy:ENERGY,leaked:0,news:[],prospects:[],inbox:[],income:{fee:0,cut:0,deal:0,cup:0},rep:r1(G.rep*.8)});
+  Object.assign(G,{over:'',week:1,calm:4,energy:ENERGY,leaked:0,news:[],prospects:[],inbox:[],income:{fee:0,cut:0,deal:0,cup:0},rep:r1(G.rep*.8)});
   for(const s of G.scouts)s.out=null;
   for(const p of [...G.clients]){
     p.log=p.log.map(x=>[x[0],x[1],x[2]||G.season]);p.log.push([end,`${p.age} 岁，能力 ${Math.floor(p.ovr)}，身价 ${value(p)} 万，${p.apps} 场 ${p.goals} 球`,G.season]);
     p.age++;
     if(p.age>=RETIRE){G.clients=G.clients.filter(x=>x!==p);said.push({name:p.name,what:`${p.age} 岁，退役`});addRep(1);continue}
+    tie(p,'一起过完一季',3);
     for(const k in p.cool||{})p.cool[k]=back(p.cool[k]);if(p.pledge)p.pledge.by=back(p.pledge.by);if(p.signed)p.signed=back(p.signed);if(p.buzz)p.buzz=back(p.buzz);
-    Object.assign(p,{caps:(p.caps||0)+p.apps,total:(p.total||0)+p.goals,apps:0,goals:0,hist:[],last:null,why:[],inj:0,settle:0,push:0,visited:0,got:0,from:0,moved:false,forced:false,suitors:[]});
+    Object.assign(p,{caps:(p.caps||0)+p.apps,total:(p.total||0)+p.goals,apps:0,goals:0,hist:[],last:null,why:[],inj:0,settle:0,push:0,visited:0,got:0,from:0,rival:null,quiet:0,moved:false,forced:false,suitors:[]});
     shift(p,'休假',6.5+(p.form-6.5)*.5);
     const r=ride(p);if(r)said.push(r);if(--p.years<=0)said.push(runOut(p));
     p.ovr0=p.ovr;p.start=value(p);

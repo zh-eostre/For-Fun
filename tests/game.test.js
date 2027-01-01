@@ -41,7 +41,7 @@ p.ovr=90;p.role=3;ok(squad(g).some(x=>x.mine===p.id),'our man is in it once he p
 for(const l in LEAGUES)for(let i=0;i<5;i++)if(!/^[^ ]{2,14}$/.test(genName(l)))throw new Error('name '+l)}
 G.week=8;ok(pitchTo(A.id,0)!==''&&openDeal(A.id,1)!=='','no transfers outside the windows');
 {A.pledge={k:'raise',by:8};const t=A.trust=70;G.inbox=[];nextWeek();ok(!A.pledge&&A.trust<t-20,'a broken promise costs trust')}
-for(const [k,e] of Object.entries(EVENTS))e.o.forEach((o,j)=>{const p=makePlayer(20,62,75);p.rate=8;p.start=0;p.settle=4;p.last={bench:true};G.clients=[p];G.later=[];G.inbox=[{k,id:e.solo?0:p.id,t:e.t(p)}];const r=answer(0,j);if(!r||/undefined|NaN/.test(r+e.t(p)+o[0])||!isFinite(G.money))throw new Error('event '+k+' '+j)});ok(true,'every answer to every event works ('+Object.keys(EVENTS).length+' events)');
+for(const [k,e] of Object.entries(EVENTS))e.o.forEach((o,j)=>{const p=makePlayer(20,62,75);p.rate=8;p.start=0;p.settle=4;p.last={bench:true};p.rival={by:RIVALS[0],rate:5,n:4};G.clients=[p];G.later=[];G.inbox=[{k,id:e.solo?0:p.id,t:e.t(p)}];const r=answer(0,j);p.rival=p.rival||{by:RIVALS[0],rate:5,n:4};if(!r||/undefined|NaN/.test(r+e.t(p)+(typeof o[0]==='function'?o[0](p):o[0]))||!isFinite(G.money))throw new Error('event '+k+' '+j)});ok(true,'every answer to every event works ('+Object.keys(EVENTS).length+' events)');
 {rng=seeded(3);newGame();G.inbox=[{k:'parent',id:G.clients[0].id,t:''}];ok(nextWeek()===false,'the week waits for an answer');save();ok(JSON.stringify(load())===JSON.stringify(G),'a save loads back the same');localStorage.setItem(KEY,'{x');ok(load()===null,'a broken save is ignored');
 const old=JSON.parse(JSON.stringify(G));delete old.open;delete old.home;delete old.seed;for(const c of old.clubs)for(const k of ['style','coach','cname','line'])delete c[k];for(const p of [...old.clients,...old.prospects])delete p.skill;localStorage.setItem(KEY,JSON.stringify(old));const g=load();ok(g.home==='mys'&&g.open.includes('mys')&&g.clubs.every(c=>c.style&&c.coach&&c.cname&&c.line)&&g.clients[0].skill,'a save from before the club pages still opens')}
 
@@ -151,6 +151,25 @@ a.will=1e6;raiseBid(0,'bonus');a.terms.wage=7;const m=G.money;ok(takeBid(0)==='s
 p.suitors=[c.id];ok(/才刚签/.test(openAuction(p.id,true))&&!G.auction,'but not again for a while');
 ({p,c,own}=set());openAuction(p.id,true);const r=own.rel;G.auction.sides[1].terms.wage=3;ok(takeBid(1)==='signed'&&p.club===c.id&&p.moved&&own.rel===r-3,'or he goes');closeDeal();
 ({p,c,own}=set());openAuction(p.id,true);raiseBid(0,'fee');leaveAuction();ok(/3 周/.test(stayBar(p)),'and after no deal his own club needs time too');({p,c,own}=set());p.suitors=[];ok(openAuction(p.id,true)!==''&&G.energy===3,'without a buyer there is nobody to bid against')}
+/* other agencies */
+{const set=(h='mys',t=40)=>{rng=seeded(4);newGame(h);const p=G.clients[0];Object.assign(p,{trust:t,ovr:70,pot:75,quiet:0,rate:8});G.inbox=[];return p},court=p=>{G.calm=0;for(let i=0;i<300&&!p.rival;i++)lure();return p.rival};
+ok([0,1,2].every(g=>safe(g,1)===55+g*5&&safe(g,2)>safe(g,1)&&safe(g,30)===88)&&safe(2,3)-safe(2,2)>safe(0,3)-safe(0,2),'the line of trust rises with the country and the season, up to 88');
+let p=set('mys',55);ok(!court(p),'nobody comes for a man on the line');p=set('mys',54);p.quiet=G.week+1;ok(!court(p),'nor for one who has just signed');
+p=set();let r=court(p);ok(r&&r.n===1&&r.rate===5&&G.news.some(n=>n.t.includes(r.by)&&n.t.includes(p.name)),'under it another agency comes, and the paper says so');
+lure();lure();ok(r.n===3&&!G.inbox.length,'it takes them weeks');p.trust=60;lure();ok(r.n===2,'trust sends them back');p.trust=10;lure();ok(r.n===4&&G.inbox.length===1&&nextWeek()===false,'without it they go faster, and then he wants an answer');
+p.trust=40;const o=EVENTS.poach.o[0];G.money=buyOut(p)-.1;ok(o[2](p),'the fee has to be in the bank');G.money=50;ok(!o[2](p),'and then it can be paid');const m=G.money,x=buyOut(p);answer(0,0);ok(!p.rival&&p.rate===5&&p.trust===50&&G.money===r1(m-x)&&!court(p),'a signing fee keeps him, and they stay away for a while');G.week+=QUIET;ok(court(p).rate===3,'the next one has to offer less still');
+p=set();court(p).n=3;lure();rng=()=>.99;const rep=G.rep;ok(/走了/.test(answer(0,1))&&!G.clients.length&&G.rep<rep&&G.news[0].t.includes('跟'),'talking can fail');p=set();court(p).n=3;lure();rng=()=>0;answer(0,1);ok(G.clients.length===1&&!p.rival,'or work');
+p=set();court(p).n=3;lure();const m2=G.money,y=r1(buyOut(p)/2);answer(0,2);ok(!G.clients.length&&G.money===r1(m2+y),'and letting him go pays something');
+p=set();r=court(p);p.trust=90;lure();ok(!p.rival&&p.quiet===G.week+QUIET,'enough trust and they give up');
+p=set();court(p);G.inbox=[{k:'poach',id:p.id,t:'x'}];p.rival=undefined;const old=dress(JSON.parse(JSON.stringify(G)));ok(old.clients[0].rival.n===4,'an offer waiting in an older save still works')}
+/* bonds */
+{rng=seeded(4);newGame('eng');const p=G.clients[0];p.trust=60;ok(bond(p)===0&&line(p)===safe(),'a new man is a stranger');const s0=stays(p);
+tie(p,'x',3);tie(p,'x',4);ok(bond(p)===2&&line(p)===safe()-8&&stays(p)===s0+12&&/朋友/.test(G.news[0].t),'what you share makes him harder to lure away, and the paper notices');
+tie(p,'x',-99);ok(bond(p)===0&&bondSum(p)===0,'it can be lost, but not below nothing');tie(p,'x',3);ok(bondSum(p)===3,'and built again');
+p.ties=[];G.energy=3;visit(p.id);ok(!p.ties.length,'a meal alone is only a meal');p.inj=4;p.visited=0;ok(lowDays(p),'the button says when it counts for more');visit(p.id);ok(bondSum(p)===2&&!lowDays(p),'when he is hurt');p.visited=0;visit(p.id);ok(bondSum(p)===2,'once is enough for a while');p.inj=0;
+p.ties=[];p.pledge={k:'raise',by:9};keep(p,'raise');ok(bondSum(p)===3,'a promise kept');tie(p,'x',5);p.pledge={k:'raise',by:G.week};nextWeek();ok(bondSum(p)===4,'and one broken');
+p.ties=undefined;p.log=[[3,'签约加入公司',1]];G.season=4;const old=dress(JSON.parse(JSON.stringify(G)));ok(bondSum(old.clients[0])===9,'an older save counts the seasons together')}
+{rng=seeded(4);newGame('eng');for(let i=0;i<5;i++)G.clients.push({...G.clients[0],id:900+i,ties:[],rival:null});let n=0;for(G.week=1;G.week<=28;G.week++){const was=G.clients.filter(p=>p.rival).length;for(const p of G.clients)Object.assign(p,{trust:30,quiet:0,ovr:75});lure();n+=Math.max(0,G.clients.filter(p=>p.rival).length-was);G.inbox=[];for(const p of G.clients)if(p.rival&&p.rival.n>=LURE)p.rival=null}ok(n>=2&&n<=3,'however unhappy they all are, '+n+' are courted in a season')}
 /* what else can be asked for */
 {rng=seeded(8);newGame('mys');const p=G.clients[0],c=club(p);Object.assign(p,{age:24,wage:.3,years:1,trust:60});p.ovr=p.pot=c.str-9;G.energy=3;openDeal(p.id);const D=G.deal,T={...D.terms,role:0};
 const c0=total(cost(D,T)),l0=liking(D,T);ok([['starts',8,14],['bonus',.25,.5],['sell',2,4]].every(([k,x,y])=>total(cost(D,{...T,[k]:x}))>c0&&total(cost(D,{...T,[k]:y}))>total(cost(D,{...T,[k]:x})))&&liking(D,{...T,starts:14})>l0&&liking(D,{...T,bonus:.5})>l0&&liking(D,{...T,sell:4})<l0,'each has its price; he likes the first two, our cut he does not');
@@ -221,11 +240,12 @@ function manage(plan){
 }
 function season(seed,kind,home,plan={}){
   if(seed){rng=seeded(seed);newGame(home)}  // without a seed the same agency plays on
-  stats={stays:0,counters:0,taken:0,bids:0,bidGain:[],bidFee:[],deals:0,broken:0,moves:0,signed:0,left:0,zone:{move:[],stay:[]},price:[]};
+  stats={final:0,wooed:0,lost:0,stays:0,counters:0,taken:0,bids:0,bidGain:[],bidFee:[],deals:0,broken:0,moves:0,signed:0,left:0,zone:{move:[],stay:[]},price:[]};
   while(!G.over){
-    while(G.inbox.length){const e=EVENTS[G.inbox[0].k];answer(0,kind==='idle'?e.o.length-1:ri(0,e.o.length-1))}
+    while(G.inbox.length){const e=EVENTS[G.inbox[0].k];if(G.inbox[0].k==='poach')stats.final++;answer(0,kind==='idle'?e.o.length-1:G.inbox[0].k==='poach'&&kind==='think'?(G.money>buyOut(client(G.inbox[0].id))+2*scale()?0:1):ri(0,e.o.length-1))}
     if(kind!=='idle')manage(plan);
     if(kind!=='idle')for(let g=0;g<12&&G.energy>0;g++){
+      const risk=kind==='think'&&!plan.careless&&G.clients.find(p=>(p.rival||p.trust<safe())&&p.trust<safe()+4&&p.visited!==G.week);if(risk&&!visit(risk.id))continue;
       const p=G.clients.find(p=>(p.years<=1||p.wage<fairWage(p)*.75)&&!renewBar(p)&&!((p.cool||{})[p.club]>G.week)),mv=G.clients.find(p=>p.suitors.length&&!((p.cool||{})[p.suitors[0]]>G.week)&&!(G.week<4&&p.years<1));
       const hot=kind==='think'&&G.energy>=AUCTION_ENERGY&&G.clients.find(p=>ready(p).length>1);const keep=!hot&&kind==='think'&&G.energy>=AUCTION_ENERGY&&G.clients.find(p=>!stayBar(p));if(hot&&!openAuction(hot.id)||keep&&!openAuction(keep.id,true)){stats.bids++;if(bid()){stats.deals++;if(hot||keep.moved)stats.moves++;else stats.stays++}else stats.broken++;continue}
       if(mv){const c=G.clubs[mv.suitors[0]],q=price(mv,c);stats.price.push(q.bid>=q.ask);if(q.bid>=q.ask&&!openDeal(mv.id,c.id)){if(deal(kind)){stats.deals++;stats.moves++}else stats.broken++;continue}mv.suitors.shift();continue}
@@ -235,10 +255,10 @@ function season(seed,kind,home,plan={}){
       const w=G.clients.find(p=>!p.moved&&!p.suitors.length&&p.wage<fairWage(p)*1.3);
       if(w){const c=G.clubs.filter(c=>isOpen(c.lg)&&c.id!==w.club&&!barred(w,c)&&c.needs.includes(w.pos)&&standing(w,c)>=1&&!((w.cool||{})[c.id]>G.week)).sort((a,b)=>b.str-a.str)[0];if(c){pitchTo(w.id,c.id);continue}}
       if(G.clients.length<maxClients()-1&&G.prospects.length<(plan.scouts?1:3)&&G.money>3){scout(G.money>12?'camp':'lower',pick(G.open));continue}
-      const low=[...G.clients].sort((a,b)=>a.trust-b.trust)[0];if(low&&low.trust<85&&!visit(low.id))continue;
+      const low=[...G.clients].sort((a,b)=>a.trust-b.trust)[0];if(low&&low.trust<85&&!plan.careless&&!visit(low.id))continue;
       break;
     }
-    nextWeek();if(!isFinite(G.money)||G.clients.some(p=>!isFinite(p.form+p.wage+p.trust+p.ovr)))throw new Error('NaN');
+    const had=G.clients.length,was=G.clients.filter(p=>p.rival).length;nextWeek();stats.wooed+=Math.max(0,G.clients.filter(p=>p.rival).length-was);if(!isFinite(G.money)||G.clients.some(p=>!isFinite(p.form+p.wage+p.trust+p.ovr)))throw new Error('NaN');
   }
   for(const p of G.clients)if(p.moved)where[club(p).lg]=(where[club(p).lg]||0)+1;
   return {...verdict(),opened:G.open.length,money:G.money,rep:G.rep,n:G.clients.length,over:G.over,...stats,...G.income};

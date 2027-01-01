@@ -74,14 +74,14 @@ function vInbox(){
   const done=told?`<section class="mail done night" role="status"><p>${told}</p>${btn('ack','','知道了','ghost')}</section>`:'';
   const gone=summer.length?`<section class="page-w summer"><div class="title"><h2>休赛期</h2>${btn('fine','','知道了','ghost')}</div><div class="wide"><table><thead><tr><th>球员</th><th>变化</th><th>周薪</th><th>信任</th></tr></thead><tbody>${summer.map(x=>`<tr><th scope="row">${x.name}</th><td>${x.what}</td><td class="n">${x.wage||'—'}</td><td class="n">${x.trust?plus(x.trust):'—'}</td></tr>`).join('')}</tbody></table></div></section>`:'';
   return done+gone+G.inbox.map((e,i)=>{const p=client(e.id);
-    return `<section class="mail night"><div class="who">${p?pface(p):''}<p>${e.t}</p></div><div class="row">${EVENTS[e.k].o.map((o,j)=>btn('answer',i+','+j,o[0])).join('')}</div></section>`}).join('');
+    return `<section class="mail night"><div class="who">${p?pface(p):''}<p>${e.t}</p></div><div class="row">${EVENTS[e.k].o.map((o,j)=>btn('answer',i+','+j,typeof o[0]==='function'?o[0](p):o[0],'',o[2]&&o[2](p))).join('')}</div></section>`}).join('');
 }
 function lastFact(p){
   const l=p.last;if(!l||G.week<=LEAGUE_FROM)return ['上一场','—'];const cup=l.cup?/^[欧亚]冠/.test(l.cup)?l.cup.slice(0,2)+' ':'杯赛 ':'';
   return l.inj?['上一场','伤',p.inj?`还有 ${p.inj} 周`:'已恢复','bad']:l.bench?['上一场','—','没上场','bad']:['上一场',l.n.toFixed(1),`${cup}${l.f}:${l.a}${l.g?`，${l.g} 球`:''}`,l.n>=7.5?'good':l.n<6?'bad':''];
 }
 function vSlot(p){
-  const c=p.suitors.length?'<i class="call want">有人要</i>':p.years<=1?'<i class="call">快到期</i>':'';
+  const c=p.rival?'<i class="call">同行在抢</i>':p.suitors.length?'<i class="call want">有人要</i>':p.years<=1?'<i class="call">快到期</i>':'';
   return `<button class="slot" data-act="open" data-arg="${p.id}" aria-pressed="${open===p.id}" aria-label="${p.name}，能力 ${Math.floor(p.ovr)}">${sticker(p)}${c}</button>`;
 }
 // the album: one place for each player you can look after, and the open one's page under it
@@ -92,8 +92,13 @@ function vAlbum(){
 }
 function vClient(p){
   const c=club(p),tag=[c.pl>=11&&going(c)&&[going(c)==='down'?'red':'gold',`球会在${MOVE[going(c)]}区`],...cupLeft(c),c.fate==='down'&&windowNow(c.lg)&&!p.moved&&['blue',p.exit?`降级可走，要价 ≤${EXIT*100}%`:'球会降级，要价 −20%'],p.years<=1&&['red',`合同剩 ${WEEKS-G.week+1} 周`],p.starts&&['',`保证首发 ${p.got||0}/${due(p)}`],p.bonus&&['',`赢球奖金 ${TERMS.bonus[1](p.bonus)}`],p.sell&&['',`转会佣金 ${p.sell}%`],p.suitors.length&&['blue',`${p.suitors.length} 家求购`],p.pledge&&['gold',`承诺${PLEDGES[p.pledge.k].name.replace('帮你','').replace('让你','')}，剩 ${p.pledge.by-G.week} 周`],p.settle>0&&['',`适应新国家，剩 ${p.settle} 周`],p.buzz>G.week&&['gold',`热度，剩 ${p.buzz-G.week} 周`],p.inj>0&&['red',`伤停 ${p.inj} 周`]].filter(Boolean);
-  return `<article class="card page-w"><div class="title"><div><h2>${p.name}</h2><p class="chipline"><span>${POS[p.pos]}</span><span>${p.age} 岁</span><span>${flag(c.lg)} ${c.name}</span><span>${divOf(c)}</span><span>${ROLES[p.role]}</span><span>${TRAITS[p.trait].name}</span></p></div><div class="tr"><small>信任 ${p.trust}</small>${meter(p.trust,'信任')}</div></div>
-    <p class="tags">${tag.map(([k,t])=>`<em class="${k}">${t}</em>`).join('')}</p>${vDetail(p)}</article>`;
+  return `<article class="card page-w"><div class="title"><div><h2>${p.name}</h2><p class="chipline"><span>${POS[p.pos]}</span><span>${p.age} 岁</span><span>${flag(c.lg)} ${c.name}</span><span>${divOf(c)}</span><span>${ROLES[p.role]}</span><span>${TRAITS[p.trait].name}</span></p></div><div class="tr"><small class="${p.trust<line(p)?'bad':''}">信任 ${p.trust}，安全线 ${line(p)}</small>${meter(p.trust,'信任').replace('</i>',`</i><b style="left:${line(p)}%"></b>`)}<small class="bond">羁绊 ${BONDS[bond(p)][1]}${five(bond(p))}</small></div></div>
+    <p class="tags">${tag.map(([k,t])=>`<em class="${k}">${t}</em>`).join('')}</p>${vRival(p)}${vDetail(p)}</article>`;
+}
+// another agency after him: how far it has got, and what would send it away
+function vRival(p){
+  const r=p.rival;if(!r)return '';const n=lured(p);
+  return `<section class="rival"><h3>${r.by}在抢他</h3>${facts([['进度',`<span class="pips" role="img" aria-label="${r.n}/${LURE}">${[1,2,3,4].map(i=>`<i class="${i<=r.n?'on':''}"></i>`).join('')}</span>`],['每周',n>0?'+'+n:'−1',n<0?'到 0 他们就放弃':'满了他就要你答复',n<0?'good':'bad'],['信任还差',Math.max(0,line(p)-p.trust),`安全线 ${line(p)}`],['他们抽成',unit(r.rate,'%'),`你抽 ${p.rate}%`]],'sm')}</section>`;
 }
 // this week's form, and his last rating, item by item
 const moved=p=>r2((p.why||[]).reduce((s,x)=>s+x[1],0)),items=a=>a.map(([k,v])=>`<span>${k} ${plus(v)}</span>`).join('');
@@ -107,7 +112,7 @@ function vDetail(p){
   const best=(l,t)=>table(l,t).filter(c=>c.id!==p.club&&!barred(p,c)&&c.needs.includes(p.pos)&&standing(p,c)>=1&&!p.suitors.includes(c.id)&&!((p.cool||{})[c.id]>G.week)).sort((a,b)=>b.str-a.str)[0];
   const shop=w&&!p.moved?G.open.flatMap(l=>{const a=best(l,1),b=best(l,2);return [a,b&&(!a||standing(p,b)>standing(p,a))&&b]}).filter(Boolean):[];
   return `<div class="detail">${facts([['能力',Math.floor(p.ovr),diff(Math.floor(p.ovr)-Math.floor(p.ovr0))],['周薪',unit(p.wage),`行情 ${fairWage(p)}`,p.wage<fairWage(p)*.85?'bad':''],['合同',unit(p.years,'年'),[p.clause&&`解约金 ${p.clause}`,p.exit&&'降级可走'].filter(Boolean).join('，'),p.years<=1?'bad':''],['身价',unit(value(p)),diff(value(p)-p.start)],['抽成',unit(p.rate,'%'),`每周 ${r2(p.wage*p.rate/100)}`],['状态',p.form.toFixed(1),`${p.apps} 场 ${p.goals} 球`],lastFact(p),suitFact(p,club(p))])}${vWhy(p)}
-    <div class="row">${btn('deal',p.id,'跟球会谈新合同')}${btn('visit',p.id,'跟他吃顿饭','ghost')}${btn('player',p.id,'详细资料','ghost')}${btn('club',p.club,'看他的球队','ghost')}${btn('release',p.id,'解约','ghost')}</div>
+    <div class="row">${btn('deal',p.id,'跟球会谈新合同')}${btn('visit',p.id,'跟他吃顿饭'+(lowDays(p)?'，羁绊 +2':''),'ghost')}${btn('player',p.id,'详细资料','ghost')}${btn('club',p.club,'看他的球队','ghost')}${btn('release',p.id,'解约','ghost')}</div>
     <h3>想要他的球会${p.suitors.length&&!p.moved?btn('auction',p.id,`让两家竞价<small>${ready(p).length>1?`精力 ${AUCTION_ENERGY}`:`谈拢转会费 ${ready(p).length}/2 家`}</small>`,'bidding',ready(p).length<2)+btn('stay',p.id,`续约竞价<small>${stayBar(p)||`精力 ${AUCTION_ENERGY}`}</small>`,'bidding',stayBar(p)):''}</h3>${bids?`<ul class="list">${bids}</ul>`:`<p class="dim">${p.moved?'本季已转会':w?'0 家':'转会窗关着'}</p>`}
     ${shop.length?`<h3>缺${POS[p.pos]}的球会</h3><ul class="list">${shop.map(c=>`<li>${crest(c)}<div>${named(c)}${spot(p,c,['成功',unit(Math.round(odds(p,c)*100),'%')],['交情',c.rel],['舞台',plus(league(c).fame||0)])}</div>${btn('pitch',p.id+','+c.id,'推销他','ghost')}</li>`).join('')}</ul>${vNext()}`:''}</div>`;
 }
@@ -176,7 +181,7 @@ function vNews(){
   ${weeks.map(w=>`<h3>第 ${w} 周</h3><ul class="stories">${rest.filter(n=>n.w===w).map(n=>{const a=about(n);return `<li class="${n.kind}"><span class="pin">${a.pic}</span><p>${n.t}</p>${a.to}</li>`}).join('')}</ul>`).join('')}</article>`;
 }
 // every client side by side, once there is something to compare
-const vTable=()=>G.clients.length<2?'':`<h2 class="gap">全部球员</h2><div class="wide page-w"><table><thead><tr><th>球员</th><th>能力</th><th>状态</th><th>本季</th><th>周薪</th><th>行情</th><th>合同</th><th>信任</th></tr></thead><tbody>${G.clients.map(p=>`<tr><th scope="row">${flag(p.home)}${link('player',p.id,p.name)}</th><td class="n">${Math.floor(p.ovr)} ${diff(Math.floor(p.ovr)-Math.floor(p.ovr0))}</td><td class="n">${p.form.toFixed(1)} ${diff(moved(p))}</td><td>${p.apps} 场 ${p.goals} 球</td><td class="n ${p.wage<fairWage(p)*.85?'bad':''}">${p.wage}</td><td class="n">${fairWage(p)}</td><td class="${p.years<=1?'bad':''}">${p.years} 年</td><td class="n ${p.trust<35?'bad':''}">${p.trust}</td></tr>`).join('')}</tbody></table></div>`;
+const vTable=()=>G.clients.length<2?'':`<h2 class="gap">全部球员</h2><div class="wide page-w"><table><thead><tr><th>球员</th><th>能力</th><th>状态</th><th>本季</th><th>周薪</th><th>行情</th><th>合同</th><th>信任</th><th>羁绊</th></tr></thead><tbody>${G.clients.map(p=>`<tr><th scope="row">${flag(p.home)}${link('player',p.id,p.name)}</th><td class="n">${Math.floor(p.ovr)} ${diff(Math.floor(p.ovr)-Math.floor(p.ovr0))}</td><td class="n">${p.form.toFixed(1)} ${diff(moved(p))}</td><td>${p.apps} 场 ${p.goals} 球</td><td class="n ${p.wage<fairWage(p)*.85?'bad':''}">${p.wage}</td><td class="n">${fairWage(p)}</td><td class="${p.years<=1?'bad':''}">${p.years} 年</td><td class="n ${p.trust<line(p)?'bad':''}">${p.trust}</td><td>${BONDS[bond(p)][1]}</td></tr>`).join('')}</tbody></table></div>`;
 function vClubs(){
   const seg=`<div class="seg tiers" role="group" aria-label="级别">${[[1,'顶级'],[2,'次级'],['cup','杯赛'],['euro','欧冠'],['asia','亚冠']].map(([n,t])=>`<button data-act="tier" data-arg="${n}" aria-pressed="${tier===n}">${t}</button>`).join('')}</div>`;
   if(CONT[tier])return vCont(tier,seg);
@@ -208,6 +213,11 @@ function vClub(c){
     <h3>现在的主力</h3><div class="pitch">${PITCH_LINES}${['FW','MF','DF','GK'].map(k=>`<div class="rank"><span>${POS[k]}<small>平均 ${avg(k)}</small>${c.needs.includes(k)?'<em class="need">缺人</em>':''}</span><ul>${q.filter(x=>x.pos===k).map(x=>`<li class="${x.mine?'mine':''}">${shirt(c.color,Math.floor(x.ovr))}${x.mine?link('player',x.mine,short(x.name)):short(x.name)}<small>${x.age} 岁</small></li>`).join('')}</ul></div>`).join('')}</div>
     ${others.length?`<h3>你的球员在这里</h3><div class="wide"><table><thead><tr><th>球员</th><th>位置</th><th>能力</th><th>地位</th><th>契合</th><th>周薪行情</th></tr></thead><tbody>${others.map(p=>{const [,v,,k]=suitFact(p,c);return `<tr><th scope="row">${link('player',p.id,p.name)}</th><td>${POS[p.pos]}</td><td class="n">${Math.floor(p.ovr)}</td><td>${ROLES[standing(p,c)]}</td><td class="n ${k}">${v}</td><td class="n">${fairWage(p,c)}</td></tr>`}).join('')}</tbody></table></div>`:''}</div></article>`;
 }
+function vBond(p){
+  const n=bond(p),s=bondSum(p),up=BONDS[n+1];
+  return `<h3>羁绊</h3>${facts([['等级',five(n),BONDS[n][1]],['累积',s,up?`再 ${up[0]-s} 到「${up[1]}」`:'最高级'],['安全线',line(p),n?`−${n*4}`:''],['说服他留下',n?`+${n*6}%`:'—']])}
+    ${(p.ties||[]).length?`<ol class="news">${[...p.ties].reverse().slice(0,6).map(([y,w,t,v])=>`<li><small>第 ${y} 季第 ${w} 周</small>${t} ${plus(v)}</li>`).join('')}</ol>`:''}`;
+}
 function vPlayer(p){
   const c=club(p),mine=G.clients.includes(p),seen=mine||p.watched,n=labels(p),h=p.hist||[];
   return `<article class="sheet page-w"><div class="in"><div class="hero">${sticker(p)}<section><h2>${p.name}</h2><p class="chipline"><span>${POS[p.pos]}</span><span>${p.age} 岁</span><span>${flag(p.home)} ${LEAGUES[p.home].name}</span>${mine?`<span>${TRAITS[p.trait].name}</span>`:''}</p>${link('club',c.id,c.name)}
@@ -216,6 +226,7 @@ function vPlayer(p){
     <div class="trio"><section><h3>各种打法的契合</h3>${rows(Object.entries(STYLES).map(([k,x])=>{const v=seen?suit(p,{style:k}):null;return [x.name+(k===c.style?'（现在）':''),v===null?five(null):`${meter(v,'契合')}<b>${v}</b>`]}))}</section>
     <section><h3>在${c.name}</h3>${facts([['上场机会',unit(Math.round(chance(p)*100),'%')],['地位',ROLES[p.role],'','word'],['状态',p.form.toFixed(1)]])}${coachRows(c)}</section>
     <section><h3>他在意</h3>${mine?caresRows(p):`${rows(['薪水','上场','大球会','肯换队'].map(k=>[k,five(null)]))}<p class="dim">线索：${p.hint}</p>`}</section></div>
+    ${mine?vBond(p):''}
     ${mine&&vWhy(p)?`<h3>状态和评分的原因</h3>${vWhy(p)}`:''}
     ${h.length?`<h3>每场评分</h3><div class="hist" role="img" aria-label="每场评分：${h.map(x=>x||'没上场').join('，')}">${h.map(x=>`<span><i class="${!x?'':x>=7.5?'high':x<6?'low':'mid'}" style="height:${x?(x-3)*11:3}px"></i><small>${x?x.toFixed(1):''}</small></span>`).join('')}</div>`:''}
     ${p.log.length?`<h3>经历</h3><ol class="news">${p.log.map(([w,t,s=G.season])=>`<li><small>第 ${s} 季第 ${w} 周</small>${t}</li>`).join('')}</ol>`:''}</div></article>`;
@@ -288,7 +299,7 @@ function vHome(){
     <div class="row">${s&&s.over!=='broke'?btn('resume','',s.over?`第 ${s.season} 季成绩`:`继续，第 ${s.season} 季第 ${s.week} 周`,'main')+btn('new','','重新开始','ghost'):btn('new','','开始','main')}</div>${!s&&localStorage.getItem('football-agent-v1')?'<p class="dim">联赛全部换过了，上一版的存档不能接着玩。</p>':''}</div>
     <div class="fan" aria-hidden="true">${fan.map(([pos,n,l],i)=>`<span class="sticker ${n>=72?'gold':n>=64?'silver':''}" style="--i:${i-2};--kit:${COLORS[[0,1,5,7,2][i]]};z-index:${[1,2,5,3,1][i]}"><span class="pic"><b class="num">${n}<small>${POS[pos]}</small></b>${face([3,12,42,8,41][i],COLORS[[0,1,5,7,2][i]],false,l)}${flag(l)}</span><span class="plate"><b>下一个球星</b><small>${LEAGUES[l].name}联赛</small></span></span>`).join('')}</div></div>`;
 }
-const vPick=()=>`<div class="pick"><h1>你想在哪个国家开业？</h1>${LEVELS.map(([name,ls])=>`<h2>${name}</h2><div>${ls.map(k=>[k,LEAGUES[k]]).map(([k,l])=>`<button data-act="start" data-arg="${k}">${flag(k)}<b>${l.name}</b><span class="picks">${[['设施花费',five(Math.ceil(l.goal*.75))],['实力',`${l.str[1]}–${l.str[0]}`],['薪水',Math.round(l.pay*100)+'%'],['年轻人',five(youth(l))],['成长速度',pace(l.coach)],['办公室',`${l.office} 万/周`]].map(([a,b])=>`<span>${a}<b>${b}</b></span>`).join('')}</span></button>`).join('')}</div>`).join('')}${btn('cancel','','返回','ghost')}</div>`;
+const vPick=()=>`<div class="pick"><h1>你想在哪个国家开业？</h1>${LEVELS.map(([name,ls],i)=>`<h2>${name}<small>信任低于 ${safe(i,1)}，同行会来抢人</small></h2><div>${ls.map(k=>[k,LEAGUES[k]]).map(([k,l])=>`<button data-act="start" data-arg="${k}">${flag(k)}<b>${l.name}</b><span class="picks">${[['设施花费',five(Math.ceil(l.goal*.75))],['实力',`${l.str[1]}–${l.str[0]}`],['薪水',Math.round(l.pay*100)+'%'],['年轻人',five(youth(l))],['成长速度',pace(l.coach)],['办公室',`${l.office} 万/周`]].map(([a,b])=>`<span>${a}<b>${b}</b></span>`).join('')}</span></button>`).join('')}</div>`).join('')}${btn('cancel','','返回','ghost')}</div>`;
 function vOver(){
   const v=verdict(),b=G.over==='broke';
   return `<div class="end"><p>${b?`第 ${G.season} 季第 ${G.week} 周，公司没钱了`:`第 ${G.season} 季结束`}</p><h1>${b?'公司关门了':v.title}</h1>${b?'<p>欠债太多，办公室租约被收回了。</p>':`<p class="score">总分 ${v.score}</p>`}
