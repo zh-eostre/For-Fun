@@ -1,14 +1,14 @@
 // Checks the rules and lets bots run whole seasons. Usage: node tests/game.test.js
 const fs=require('fs'),vm=require('vm'),path=require('path'),js=f=>fs.readFileSync(path.join(__dirname,'../js',f),'utf8');
 const store={},ctx={console,Math,JSON,Object,localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=v}};
-vm.createContext(ctx);
-vm.runInContext(js('names.js')+js('game.js')+`
+vm.createContext(ctx);ctx.clearTimeout=clearTimeout;ctx.setTimeout=setTimeout;ctx.loadPage=()=>vm.runInContext(js('art.js')+js('ui.js')+';var ui=c=>eval(c);',ctx);
+vm.runInContext(js('names.js')+js('leagues.js')+js('game.js')+js('agency.js')+`
 let failed=0;const ok=(c,m)=>{if(!c)failed++;console.log((c?'PASS ':'FAIL ')+m)};
 const seeded=s=>()=>(s=(s*16807)%2147483647)/2147483647;
 
 /* rules */
 rng=seeded(7);newGame();const A=G.clients[0];
-ok(G.clubs.length===24&&new Set(G.clubs.map(c=>c.name)).size===24&&G.prospects.length===2&&A.years===1,'a new agency: 24 clubs, one client whose contract is running out, two names to look at');
+ok(G.clubs.length===120&&new Set(G.clubs.map(c=>c.name)).size===120&&A.home==='mys'&&A.suitors.length===1&&club(A).lg!==G.clubs[A.suitors[0]].lg&&G.prospects.length===2&&A.years===1,'a new agency: ten leagues of 12, one client at home with an offer from abroad, two names to look at');
 ok(G.fix.every(f=>f.length===WEEKS-LEAGUE_FROM+1&&f.every(r=>new Set(r.flat()).size===12)),'every club plays once a round, 22 rounds');
 {const p=G.prospects[0];p.trait='ball';p.est=[68,72];p.pot=70;G.energy=3;startTalk(p.id);const m=G.talk.mood;say('play');ok(G.talk.mood===m+18,'saying what he cares about wins him over');say('money');ok(G.talk.mood===m+6,'the wrong thing puts him off');say('money');ok(G.talk.left===1,'the same line twice does nothing');pledge('starter');pledge('raise');ok(G.talk.pledge==='starter','one promise only');
 const bar=signBar(p,8);ok(signBar(p,12)>bar&&signBar(p,5)<bar,'a bigger cut is harder to sell');G.talk.mood=bar;const r=askSign(8);ok(r.ok&&p.pledge.by===1+PLEDGES.starter.weeks&&G.clients.length===2&&!G.prospects.includes(p),'he signs, and the promise has a deadline')}
@@ -24,12 +24,54 @@ D.will=999;const m=G.money,w=A.wage;ok(offer({...t,wage:r2(D.fair*1.2),fee:6,cla
 D.last=null;D.will=total(cost(D,{...D.terms,fee:2,years:4}))-6;const r=offer({...D.terms,fee:2,years:4});const say=D.lines.at(-1)[1],n=+(say.match(/降到 ([\\d.]+)/)||[])[1];
 if(n){const t={...D.last};if(/周薪/.test(say))t.wage=n;else t.fee=n;ok(total(cost(D,t))<=D.will+.01,'the number the boss names is enough for him')}else ok(r==='no','he says what hurts ('+r+' '+say+' '+liking(D,D.last).toFixed(1)+')');
 D.patience=1;D.will=-999;ok(offer({...D.terms,fee:2})==='broken'&&D.end==='broken'&&A.cool[A.club]>G.week,'out of patience: the talks break down');closeDeal()}
-{G.energy=3;const c=G.clubs.find(c=>c.id!==A.club&&standing(A,c)===2)||G.clubs[20];c.needs=[A.pos];c.rel=90;const e=pitchTo(A.id,c.id);ok(e===''&&A.suitors.includes(c.id),'a club that needs him listens');const q=price(A,c);ok(q.ask>0&&q.bid>0,'there is a price: asked '+q.ask+', offered '+q.bid);force(A.id);ok(price(A,c).ask<=q.ask&&A.forced,'forcing a move makes him cheaper');
-openDeal(A.id,c.id);G.deal.will=999;A.pledge={k:'move',by:10};const t=A.trust;ok(offer({...G.deal.terms,wage:r2(A.wage*1.6)})==='signed'&&A.club===c.id&&!A.pledge&&A.trust>t,'he moves, and a promise to move him is kept');closeDeal();A.suitors=[];ok(pitchTo(A.id,c.id?0:1)!=='','one transfer a season')}
+{G.energy=3;G.open=['mys'];const c=G.clubs.find(c=>c.lg==='ned'&&standing(A,c)>=1&&!A.suitors.includes(c.id));ok(/名气到 31/.test(pitchTo(A.id,c.id))&&/名气到 31/.test(scout('youth','ned'))&&G.energy===3,'no business in Holland before fame 31');
+G.rep=30;addRep(1);ok(isOpen('ned')&&isOpen('jpn')&&!isOpen('fra'),'fame opens leagues one after another');c.needs=[A.pos];c.rel=90;const e=pitchTo(A.id,c.id);ok(e===''&&A.suitors.includes(c.id),'a club that needs him listens');const q=price(A,c);ok(q.ask>0&&q.bid>0,'there is a price: asked '+q.ask+', offered '+q.bid);force(A.id);ok(price(A,c).ask<=q.ask&&A.forced,'forcing a move makes him cheaper');
+openDeal(A.id,c.id);G.deal.will=999;A.pledge={k:'move',by:10};const t=A.trust;ok(offer({...G.deal.terms,wage:r2(A.wage*1.6)})==='signed'&&A.club===c.id&&!A.pledge&&A.trust>t,'he moves, and a promise to move him is kept');closeDeal();A.suitors=[];ok(/已经转过会/.test(pitchTo(A.id,G.clubs.find(x=>x.lg==='ned'&&x!==c).id)),'one transfer a season')}
+ok(A.settle===6,'our man moved abroad and has to settle');
+{const at=l=>G.clubs.find(c=>c.lg===l),e=at('eng'),s=at('sau'),d=at('ger'),p=makePlayer(20,65,80);p.home='mys';p.ovr=69;ok(/劳工证/.test(barred(p,e)),'no work permit for England below 70');p.ovr=70;ok(!barred(p,e),'and one from 70');p.ovr=60;p.home='eng';ok(!barred(p,e),'the English do not need one');
+ok(fairWage(p,s)>fairWage(p,e)&&fairWage(p,e)>fairWage(p,d)&&fairWage(p,d)>fairWage(p,at('mys')),'wages differ by league');G.week=6;ok(!barred(p,s)&&barred(p,d)&&windowNow()&&!windowNow('ger'),'the Saudi window stays open longer');G.week=1;
+p.trait='star';p.club=d.id;G.clients.push(p);const keepStr=d.str;d.str=s.str;ok(weigh({id:p.id,fair:1,fairFee:10,club:s.id},{wage:1,fee:5,role:2,years:3,clause:0}).club<0,'the ambitious do not fancy it');d.str=keepStr;
+p.role=1;p.settle=0;const plays=(l,o={})=>{const c=at(l);Object.assign(c,{style:'wall',coach:'strict',line:{GK:0,DF:0,MF:0,FW:0},...o});p.skill={};p.club=c.id;p.ovr=c.str-3;return chance(p)};ok(plays('ned')>plays('ita'),'the young play more in Holland than in Italy');const fresh=plays('ger');p.settle=5;ok(plays('ger')<fresh,'settling in abroad takes time');p.settle=0;
+ok(plays('ger',{coach:'young'})>fresh&&plays('ger',{coach:'old'})<fresh,'the coach decides whether the young play');p.age=20;
+const g=at('ger');plays('ger');p.skill={pace:8,shot:6,body:-7};g.style='counter';const good=[fit(p,g),chance(p)];g.style='wall';ok(good[0]===1&&fit(p,g)<0&&good[1]>chance(p),'a runner suits counter-attacks, not a wall');
+g.line={GK:0,DF:0,MF:0,FW:-4};p.pos='FW';const a=standing(p,g);p.pos='MF';ok(a>=standing(p,g)&&lineOf(g,'FW')===g.str-4,'he competes with the men in his own position');
+const q=squad(g);ok(q.length===11&&JSON.stringify(squad(g))===JSON.stringify(q)&&q.filter(x=>x.pos==='GK').length===1,'a line-up of eleven, the same each time');const fw=q.filter(x=>x.pos==='FW');ok(Math.abs(fw.reduce((t,x)=>t+x.ovr,0)/fw.length-lineOf(g,'FW'))<.6,'and it is as good as the club');
+p.ovr=90;p.role=3;ok(squad(g).some(x=>x.mine===p.id),'our man is in it once he plays');for(const k in SKILLS)if(!(skillOf(p,k)>=15&&skillOf(p,k)<=99))throw new Error('skill '+k);G.clients.pop();
+for(const l in LEAGUES)for(let i=0;i<5;i++)if(!/^[^ ]{2,14}$/.test(genName(l)))throw new Error('name '+l)}
 G.week=8;ok(pitchTo(A.id,0)!==''&&openDeal(A.id,1)!=='','no transfers outside the windows');
 {A.pledge={k:'raise',by:8};const t=A.trust=70;G.inbox=[];nextWeek();ok(!A.pledge&&A.trust<t-20,'a broken promise costs trust')}
-for(const [k,e] of Object.entries(EVENTS))e.o.forEach((o,j)=>{const p=makePlayer(20,62,75);p.rate=8;p.start=0;p.last={bench:true};G.clients=[p];G.later=[];G.inbox=[{k,id:e.solo?0:p.id,t:e.t(p)}];const r=answer(0,j);if(!r||/undefined|NaN/.test(r+e.t(p)+o[0])||!isFinite(G.money))throw new Error('event '+k+' '+j)});ok(true,'every answer to every event works ('+Object.keys(EVENTS).length+' events)');
-{rng=seeded(3);newGame();G.inbox=[{k:'parent',id:G.clients[0].id,t:''}];ok(nextWeek()===false,'the week waits for an answer');save();ok(JSON.stringify(load())===JSON.stringify(G),'a save loads back the same');localStorage.setItem(KEY,'{x');ok(load()===null,'a broken save is ignored')}
+for(const [k,e] of Object.entries(EVENTS))e.o.forEach((o,j)=>{const p=makePlayer(20,62,75);p.rate=8;p.start=0;p.settle=4;p.last={bench:true};G.clients=[p];G.later=[];G.inbox=[{k,id:e.solo?0:p.id,t:e.t(p)}];const r=answer(0,j);if(!r||/undefined|NaN/.test(r+e.t(p)+o[0])||!isFinite(G.money))throw new Error('event '+k+' '+j)});ok(true,'every answer to every event works ('+Object.keys(EVENTS).length+' events)');
+{rng=seeded(3);newGame();G.inbox=[{k:'parent',id:G.clients[0].id,t:''}];ok(nextWeek()===false,'the week waits for an answer');save();ok(JSON.stringify(load())===JSON.stringify(G),'a save loads back the same');localStorage.setItem(KEY,'{x');ok(load()===null,'a broken save is ignored');
+const old=JSON.parse(JSON.stringify(G));delete old.open;delete old.home;delete old.seed;for(const c of old.clubs)for(const k of ['style','coach','cname','line'])delete c[k];for(const p of [...old.clients,...old.prospects])delete p.skill;localStorage.setItem(KEY,JSON.stringify(old));const g=load();ok(g.home==='mys'&&g.open.includes('mys')&&g.clubs.every(c=>c.style&&c.coach&&c.cname&&c.line)&&g.clients[0].skill,'a save from before the club pages still opens')}
+
+{const low=[];for(const h in LEAGUES)for(let i=0;i<30;i++){rng=seeded(i*991+h.length*7+3);newGame(h);const p=G.clients[0];if(G.home!==h||club(p).lg!==h||!p.suitors.length)throw new Error('start '+h);if(chance(p)<.4)low.push(h)}ok(low.length<15,'wherever you start, the first client gets to play and has an offer ('+low.length+' of 300 on the bench)')}
+
+/* rooms, scouts and the paper */
+{rng=seeded(11);newGame();G.money=200;G.inbox=[];const s=G.scouts[0];ok(G.scouts.length===1&&G.pool.length===3&&costs()===r2(office()+s.wage),'an agency starts with one scout, and his wage is on the bill');
+ok(/名气到/.test(send(s.id,{lg:'eng',pos:'',k:'youth',weeks:2}))&&!s.out,'no scouting in a league you have not opened');
+const e=G.energy,had=G.prospects.length;s.lg='jpn';ok(send(s.id,{lg:'mys',pos:'GK',k:'lower',weeks:4})===''&&G.energy===e&&/外面/.test(send(s.id,{lg:'mys',pos:'',k:'youth',weeks:2}))&&/外面/.test(fire(s.id)),'a scout away costs no energy, and can not be sent or sacked');
+const ids=new Set(G.prospects.map(p=>p.id));for(let i=0;i<4;i++){if(i===3)save();G.inbox=[];nextWeek()}const got=G.prospects.filter(p=>!ids.has(p.id)&&p.by);ok(!s.out&&got.length===3&&got.every(p=>p.pos==='GK'&&p.home==='mys'&&p.age>=19&&p.by===s.name)&&load().scouts[0].out,'after 4 weeks he is back with three keepers, and a save keeps him on the road');
+{const all=[...G.clients,...G.prospects,...G.scouts,...G.pool].map(p=>p.name);ok(new Set(all).size===all.length,'nobody shares a name')}ok(haul({lg:'mys'},'mys',2)===2&&haul({lg:'mys'},'chn',2)===1,'he finds one more at home');G.week=25;ok(/来不及/.test(send(s.id,{lg:'mys',pos:'',k:'youth',weeks:2})),'no trips past the end of the season');G.week=5;
+const sharp=eye=>{let pot=0,w=0;for(let i=0;i<200;i++){const [p]=find('youth',1,'mys',{eye});pot+=p.pot;w+=p.est[1]-p.est[0];if(p.est[0]>p.pot||p.est[1]<p.pot)throw new Error('est');G.prospects.pop()}return [pot/200,w/200]},a=sharp(1),b=sharp(3);ok(b[0]>a[0]+2&&b[1]<a[1],'a better eye finds better players and reads them closer: '+a+' / '+b);
+const c=G.pool[0];ok(hire(c.id)!==''&&build('scout')===''&&hire(c.id)===''&&G.scouts.length===2,'a second scout needs a desk');const m=G.money;G.money=0;ok(build('gym')!==''&&!lv('gym'),'no money, no room');G.money=m;
+const price1=roomCost('gym'),up=upkeep();build('gym');ok(G.money===r1(m-price1)&&roomCost('gym')>price1&&upkeep()>up&&G.spent>0,'each level costs more, and has to be kept up');build('gym');build('gym');ok(build('gym')!==''&&lv('gym')===3,'three levels at most');
+const p=G.clients[0],g0=()=>{p.ovr=60;p.pot=80;grow(p,true);return p.ovr},with3=g0();G.fac.gym=0;ok(with3>g0(),'the gym makes the young better faster');{const q=(age,pot,form,on)=>{Object.assign(p,{age,pot,form,ovr:70});grow(p,on);return p.ovr-70},keep=[p.age,p.pot,p.form,p.ovr,p.est];
+ok(q(27,73,7,true)>0&&q(27,73,6,true)===0&&q(27,73,7,false)===0&&q(27,70,7,true)===0,'from 25 to 29 only good form on the pitch adds ability, up to his best');
+ok(q(30,70,8,true)<0&&q(33,70,8,true)<q(30,70,8,true)&&p.pot===p.ovr,'from 30 it goes, faster every year');
+p.ovr=70;p.age=20;const a=hurt(p);ok(p.ovr===70-a&&p.inj===6&&(p.age=31,hurt(p))>a,'a bad injury costs ability, more for the old');p.inj=0;[p.age,p.pot,p.form,p.ovr,p.est]=keep;
+const old=find('vet',40,'mys');ok(old.every(x=>x.age>=25&&x.age<=33&&x.est[0]<=x.pot&&x.est[1]>=x.pot&&(x.age<30||x.pot===x.ovr)),'known players can be found, and those past 30 have no room left');G.prospects=G.prospects.filter(x=>!old.includes(x))}build('home');ok(maxClients()===7,'room for one more');build('law');p.signed=0;p.cool={};G.energy=3;G.inbox=[];p.years=1;ok(openDeal(p.id)===''&&G.deal.patience===5,'a lawyer buys patience');closeDeal();
+for(const k in ROOMS)for(let n=0;n<=3;n++)if(ROOMS[k].stats.some(([,v])=>v(n)===undefined))throw new Error(k);
+const before=JSON.stringify(G.clubs.map(c=>[c.needs,c.coach]));G.week=14;for(let i=0;i<20;i++)world(null);ok(JSON.stringify(G.clubs.map(c=>[c.needs,c.coach]))!==before&&G.news.some(n=>n.topic==='world')&&G.clubs.every(c=>c.needs.length<=4&&new Set(c.needs).size===c.needs.length),'what the paper says about other clubs is true');
+{G.week=14;G.leaked=0;G.energy=9;const p=makePlayer(22,62,66);G.clients.push(p);p.form=7;const c=G.clubs.find(c=>c.lg===G.home&&c.id!==p.club);c.needs=[p.pos];c.rel=0;c.line[p.pos]=p.ovr+6-c.str;p.skill={};
+c.hot=undefined;const o=odds(p,c),b=price(p,c).bid;c.hot={pos:p.pos,by:15};ok(odds(p,c)>=o&&price(p,c).bid>b&&urgent(c)===p.pos,'a club with a fresh injury pays more and listens more');G.week=16;ok(!urgent(c)&&price(p,c).bid===b,'only for two weeks');G.week=14;
+const rel=club(p).rel=60,ask=price(p,c).ask;ok(rumour(p.id,'praise')===''&&p.buzz===18&&price(p,c).bid>b&&G.energy===8&&/本周/.test(rumour(p.id,'leave')),'one word to the press a week');
+G.week=15;ok(rumour(p.id,'leave')===''&&p.forced&&club(p).rel===40&&price(p,c).ask<ask,'saying he wants to leave makes him cheaper and costs goodwill');
+G.week=8;p.form=5;ok(/4 周/.test(rumourBar(p,'praise'))&&(G.week=12,/6.3/.test(rumourBar(p,'praise')))&&/关着/.test(rumourBar(p,'leave')),'no use when the window is far off or his form is poor');G.clients.pop();G.leaked=0;c.hot=undefined;G.week=14}
+{let rated=0,eased=0;for(const s of [3,8,21]){rng=seeded(s);newGame('mys');G.money=300;build('med');while(!G.over&&G.week<24){while(G.inbox.length){const p=client(G.inbox[0].id),f=p&&p.form,n=p&&(p.why||[]).length||0;answer(0,0);if(p&&p.form!==f&&p.why.length!==n+1)throw new Error('event without a reason')}
+  const b=new Map(G.clients.map(p=>[p,p.form]));nextWeek();for(const p of G.clients){const d=p.form-b.get(p),w=p.why.reduce((s,x)=>s+x[1],0);if(Math.abs(d-w)>.02)throw new Error('form '+d+' '+w);if(p.last&&p.last.parts){rated++;if(Math.abs(6.4+p.last.parts.reduce((s,x)=>s+x[1],0)-p.last.n)>.04)throw new Error('rating')}if(p.why.some(x=>x[0]==='康复室'))eased++}}}
+ok(rated>20&&eased>0,'every change of form and every rating adds up from its reasons')}
+newGame('mys');
+const old=JSON.parse(JSON.stringify(G));for(const k of ['fac','scouts','pool','spent'])delete old[k];localStorage.setItem(KEY,JSON.stringify(old));const g=load();ok(g.scouts.length===1&&g.pool.length===3&&g.spent===0,'a save from before the rooms still opens')}
 
 /* bots play whole seasons. think: reads hints and bosses; greedy: double fees and 12%; wild: random choices; idle: nothing */
 function deal(kind){
@@ -38,9 +80,9 @@ function deal(kind){
   let best=-1;for(let w=.5;w<2;w+=.05)for(const role of [0,1,2,3])for(const clause of [0,2])for(const years of [2,3,4]){const t={wage:r2(D.fair*w),role,years,clause,fee:0},room=D.will-total(cost(D,t));if(liking(D,t)>=0)best=Math.max(best,room)}
   const z=stats.zone;z[D.move?'move':'stay'].push(best>=3);
   let t={...D.terms,years:p.age<=23?4:3,role:Math.max(1,standing(p,G.clubs[D.club]))};
-  if(kind==='wild'){t={wage:r2(D.fair*(.7+rng())),role:ri(0,3),years:ri(1,5),fee:r1(fairFee(D.fair)*rng()*2),clause:ri(0,2)}}
-  else if(kind==='greedy'){t.wage=r2(D.fair*1.25);t.fee=r1(fairFee(D.fair)*2.2)}
-  else{const b=G.clubs[D.club].boss;t.wage=r2(D.fair*{rich:1.35,tight:1.05,youth:1.2,blunt:1.25}[b]);t.fee=r1(fairFee(D.fair)*{rich:1.4,tight:1,youth:1.2,blunt:.5}[b]);if(b==='tight'&&p.trait==='ball')t.role=Math.min(3,t.role+1)}
+  if(kind==='wild'){t={wage:r2(D.fair*(.7+rng())),role:ri(0,3),years:ri(1,5),fee:r1(D.fairFee*rng()*2),clause:ri(0,2)}}
+  else if(kind==='greedy'){t.wage=r2(D.fair*1.25);t.fee=r1(D.fairFee*2.2)}
+  else{const b=G.clubs[D.club].boss;t.wage=r2(D.fair*{rich:1.35,tight:1.05,youth:1.2,blunt:1.25}[b]);t.fee=r1(D.fairFee*{rich:1.4,tight:1.2,youth:1.4,blunt:.8}[b]);if(b==='tight'&&p.trait==='ball')t.role=Math.min(3,t.role+1)}
   for(let i=0;i<14&&!D.end;i++){
     const r=offer(t);if(D.end)break;
     if(r==='refused'){t.wage=r2(t.wage*1.08);if(kind==='greedy')t.fee=r1(t.fee*.9);if(i>10)break;continue}
@@ -52,31 +94,52 @@ function deal(kind){
   }
   if(!D.end)breakOff('');const won=D.end==='signed';if(won&&D.result.gap<-12)stats.left++;closeDeal();return won;
 }
-let stats;
-function season(seed,kind){
-  rng=seeded(seed);newGame();stats={deals:0,broken:0,moves:0,signed:0,left:0,zone:{move:[],stay:[]},price:[]};
+let stats,where={};
+// plan: rooms to build in order, as money allows, and whether scouts do the looking
+function manage(plan){
+  if(plan.press&&G.clients.length){const p=[...G.clients].sort((a,b)=>b.form-a.form).find(p=>!p.suitors.length&&!rumourBar(p,'praise'));if(p)rumour(p.id,'praise')}
+  for(const k of plan.rooms||[])if(lv(k)<(plan.top||1)&&G.week<=14&&G.money>=roomCost(k)+(plan.keep||6)*scale())build(k);
+  if(plan.scouts&&G.clients.length<maxClients()-1&&G.prospects.filter(p=>!p.cold).length<3){const x=[...G.pool].sort((a,b)=>b.eye-a.eye)[0];if(x&&G.scouts.length<maxScouts()&&G.week<15&&G.money>hireFee(x)+8*scale())hire(x.id);for(const s of G.scouts)if(!s.out)send(s.id,{lg:pick(G.open),pos:'',k:G.money>12*scale()?'camp':'lower',weeks:2})}
+}
+function season(seed,kind,home,plan={}){
+  rng=seeded(seed);newGame(home);stats={deals:0,broken:0,moves:0,signed:0,left:0,zone:{move:[],stay:[]},price:[]};
   while(!G.over){
     while(G.inbox.length){const e=EVENTS[G.inbox[0].k];answer(0,kind==='idle'?e.o.length-1:ri(0,e.o.length-1))}
+    if(kind!=='idle')manage(plan);
     if(kind!=='idle')for(let g=0;g<12&&G.energy>0;g++){
-      const p=G.clients.find(p=>(p.years<=1||p.wage<fairWage(p)*.75)&&!renewBar(p)&&!((p.cool||{})[p.club]>G.week)),mv=windowNow()&&G.clients.find(p=>p.suitors.length&&!((p.cool||{})[p.suitors[0]]>G.week)&&!(G.week<4&&p.years<1));
+      const p=G.clients.find(p=>(p.years<=1||p.wage<fairWage(p)*.75)&&!renewBar(p)&&!((p.cool||{})[p.club]>G.week)),mv=G.clients.find(p=>p.suitors.length&&!((p.cool||{})[p.suitors[0]]>G.week)&&!(G.week<4&&p.years<1));
       if(mv){const c=G.clubs[mv.suitors[0]],q=price(mv,c);stats.price.push(q.bid>=q.ask);if(q.bid>=q.ask&&!openDeal(mv.id,c.id)){if(deal(kind)){stats.deals++;stats.moves++}else stats.broken++;continue}mv.suitors.shift();continue}
       if(p&&!openDeal(p.id)){deal(kind)?stats.deals++:stats.broken++;continue}
       const x=G.prospects.filter(p=>!p.cold).sort((a,b)=>b.est[0]+b.est[1]-a.est[0]-a.est[1])[0];
-      if(x&&G.clients.length<5&&!startTalk(x.id)){const t=TRAITS[x.trait],say3=kind==='think'||kind==='greedy'?[...t.likes,...Object.keys(PITCH).filter(k=>!t.likes.includes(k)&&k!==t.hates)].slice(0,3):shuffle(Object.keys(PITCH)).slice(0,3);say3.forEach(say);if(kind==='wild'||G.talk.mood<signBar(x,8))pledge('raise');if(askSign(kind==='greedy'?12:8).ok)stats.signed++;continue}
-      const w=windowNow()&&G.clients.find(p=>!p.moved&&!p.suitors.length&&p.wage<fairWage(p)*1.3);
-      if(w){const c=G.clubs.filter(c=>c.id!==w.club&&c.needs.includes(w.pos)&&standing(w,c)>=1&&!((w.cool||{})[c.id]>G.week)).sort((a,b)=>b.str-a.str)[0];if(c){pitchTo(w.id,c.id);continue}}
-      if(G.clients.length<5&&G.prospects.length<3&&G.money>3){scout(G.money>12?'camp':'lower');continue}
+      if(x&&G.clients.length<maxClients()-1&&!startTalk(x.id)){const t=TRAITS[x.trait],say3=kind==='think'||kind==='greedy'?[...t.likes,...Object.keys(PITCH).filter(k=>!t.likes.includes(k)&&k!==t.hates)].slice(0,3):shuffle(Object.keys(PITCH)).slice(0,3);say3.forEach(say);if(kind==='wild'||G.talk.mood<signBar(x,8))pledge('raise');if(askSign(kind==='greedy'?12:8).ok)stats.signed++;continue}
+      const w=G.clients.find(p=>!p.moved&&!p.suitors.length&&p.wage<fairWage(p)*1.3);
+      if(w){const c=G.clubs.filter(c=>isOpen(c.lg)&&c.id!==w.club&&!barred(w,c)&&c.needs.includes(w.pos)&&standing(w,c)>=1&&!((w.cool||{})[c.id]>G.week)).sort((a,b)=>b.str-a.str)[0];if(c){pitchTo(w.id,c.id);continue}}
+      if(G.clients.length<maxClients()-1&&G.prospects.length<(plan.scouts?1:3)&&G.money>3){scout(G.money>12?'camp':'lower',pick(G.open));continue}
       const low=[...G.clients].sort((a,b)=>a.trust-b.trust)[0];if(low&&low.trust<85&&!visit(low.id))continue;
       break;
     }
     nextWeek();if(!isFinite(G.money)||G.clients.some(p=>!isFinite(p.form+p.wage+p.trust+p.ovr)))throw new Error('NaN');
   }
-  return {...verdict(),money:G.money,rep:G.rep,n:G.clients.length,over:G.over,...stats,...G.income};
+  for(const p of G.clients)if(p.moved)where[club(p).lg]=(where[club(p).lg]||0)+1;
+  return {...verdict(),opened:G.open.length,money:G.money,rep:G.rep,n:G.clients.length,over:G.over,...stats,...G.income};
 }
+/* every screen draws, in every week of a few seasons */
+{const el={addEventListener(){},dataset:{},classList:{},focus(){}},draw=(n,h)=>{if(/undefined|NaN|\\[object/.test(h))throw new Error(n+': '+h.match(/.{60}(undefined|NaN|\\[object).{40}/s))};
+globalThis.document={querySelector:s=>s==='#feel'||s==='.chat'?null:el,activeElement:null};globalThis.window={scrollTo(){}};
+loadPage();
+const see=()=>{for(const t of ['mine','find','rooms','news','clubs']){ACT.tab(t);for(const p of G.clients){ui('open='+p.id);draw(t,vMain())}}
+  for(const p of [...G.clients,...G.prospects.slice(0,2)])draw('player',vPlayer(p));for(const c of [pick(G.clubs),...G.clients.map(club)])draw('club',vClub(c))};
+for(let i=0;i<2e6;i+=977)draw('face '+i,face(i,'#2c5f4a',i%2?'coach':false,'mys'));
+let deals=0,talks=0;draw('home',vHome());draw('pick',vPick());
+for(let i=0;i<6;i++){rng=seeded(i*77+5);newGame(Object.keys(LEAGUES)[i]);while(!G.over){see();while(G.inbox.length)ACT.answer('0,0');see();
+  const c=pick(G.clients.length?G.clients:[null]);G.energy=9;if(c)for(const to of [undefined,...c.suitors])if(!openDeal(c.id,to)){ui('draft={...G.deal.terms}');draw('deal',vDeal());G.deal.will=rng()<.5?999:-999;const t={...G.deal.terms,wage:r2(G.deal.fair*2),role:2};for(let n=0;n<5&&!G.deal.end;n++){offer(t);draw('deal',vDeal())}if(!G.deal.end)breakOff('');draw('end',vDeal());closeDeal();deals++;break}
+  const x=G.prospects.find(p=>!p.cold);if(x&&!startTalk(x.id)){draw('talk',vTalk());say('play');pledge('raise');draw('talk',vTalk());askSign(8);talks++}
+  nextWeek()}draw('over',vOver())}
+ok(deals>10&&talks>5,'every screen draws: '+deals+' deals, '+talks+' talks')}
 const avg=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10;
-const run=kind=>{const r=Array.from({length:40},(_,i)=>season(i*131+17,kind)),t={};r.forEach(x=>t[x.over==='broke'?'破产':x.title]=(t[x.over==='broke'?'破产':x.title]||0)+1);
-  console.log('  '+kind.padEnd(7)+['score','money','deal','cut','rep','trust','grown','n','signed','deals','moves','broken','left'].map(k=>k+' '+avg(r.map(x=>x[k]))).join(', ')+'  '+JSON.stringify(t));for(const k of ['move','stay']){const a=r.flatMap(x=>x.zone[k]);console.log('    '+k+': '+a.length+' talks, could be agreed '+Math.round(a.filter(Boolean).length/a.length*100)+'%')}const q=r.flatMap(x=>x.price);if(q.length)console.log('    clubs agree on the price '+Math.round(q.filter(Boolean).length/q.length*100)+'%, best score '+Math.max(...r.map(x=>x.score)));return avg(r.map(x=>x.score))};
-const think=run('think'),greedy=run('greedy'),wild=run('wild'),idle=run('idle');
-ok(think>greedy&&greedy>wild&&wild>idle-5&&think>idle+20,'thinking beats greed, greed beats guessing');
+const run=(kind,home='mys',plan)=>{const r=Array.from({length:40},(_,i)=>season(i*131+17,kind,home,plan)),t={};r.forEach(x=>t[x.over==='broke'?'破产':x.title]=(t[x.over==='broke'?'破产':x.title]||0)+1);
+  console.log('  '+kind.padEnd(7)+['score','opened','money','deal','cut','rep','trust','grown','n','signed','deals','moves','broken','left'].map(k=>k+' '+avg(r.map(x=>x[k]))).join(', ')+'  '+JSON.stringify(t));for(const k of ['move','stay']){const a=r.flatMap(x=>x.zone[k]);console.log('    '+k+': '+a.length+' talks, could be agreed '+Math.round(a.filter(Boolean).length/a.length*100)+'%')}const q=r.flatMap(x=>x.price);if(q.length)console.log('    clubs agree on the price '+Math.round(q.filter(Boolean).length/q.length*100)+'%, best score '+Math.max(...r.map(x=>x.score)));console.log('    moved to '+JSON.stringify(where));where={};return avg(r.map(x=>x.score))};
+const think=run('think'),greedy=run('greedy'),wild=run('wild'),idle=run('idle'),builds=run('think','mys',{scouts:true,rooms:['home','gym'],top:2});
+ok(think>greedy&&greedy>wild&&wild>idle-5&&think>idle+20,'thinking beats greed, greed beats guessing');ok(builds>think+2&&builds<think+20,'scouts and rooms are worth their money, but do not play the game for you');
 if(failed)throw new Error(failed+' failed');
 `,ctx);
